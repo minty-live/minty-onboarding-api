@@ -276,7 +276,7 @@ def test_while_a_matching_is_open_a_linked_account_or_contact_waits(client, user
              {"code": "469", "name": "Rent HK", "type": "expense"}),
         call(client, user, disconnected, "delete", f"/accounts/{rent.id}"),
         call(client, user, disconnected, "patch", f"/contacts/{kee.id}", {"name": "Kee Wah Bakery"}),
-        call(client, user, disconnected, "delete", f"/contacts/{kee.id}"),
+        call(client, user, disconnected, "post", f"/contacts/{kee.id}/archive", {}),
     ]
     assert [(a.status_code, a.json()["error"]) for a in answers] == [(409, MATCHING_OPEN)] * 4
     assert AccountInfo.objects.get(id=rent.id).name == "Rent"
@@ -287,17 +287,22 @@ def test_while_a_matching_is_open_a_linked_account_or_contact_waits(client, user
 
 
 @pytest.mark.django_db
-def test_xero_off_a_contact_linked_to_xero_is_renamed_and_deleted_here(client, user, disconnected):
-    """Disconnected = Minty-only for contacts too (the user, 2026-11-27): the link is kept."""
+def test_xero_off_a_contact_linked_to_xero_is_renamed_and_archived_here(client, user, disconnected, xero):
+    """Disconnected = Minty-only for contacts too (the user, 2026-11-27): the link is kept. Archived,
+    never deleted (owner, 2026-12-02), and marked for the reconnect; Xero isn't told."""
     kee = contact(disconnected, "Kee Wah", source="xero", xero_id="x-kee")
     renamed = call(client, user, disconnected, "patch", f"/contacts/{kee.id}", {"name": "Kee Wah Bakery"})
     assert renamed.status_code == 200, renamed.json()
     kee.refresh_from_db()
     assert (kee.name, kee.xero_contact_id) == ("Kee Wah Bakery", "x-kee")
     assert kee.minty_changed_at is not None
-    assert call(client, user, disconnected, "delete", f"/contacts/{kee.id}").json() == {
-        "message": "Kee Wah Bakery deleted."}
-    assert not XeroContactSync.objects.filter(id=kee.id).exists()
+    XeroContactSync.objects.filter(id=kee.id).update(minty_changed_at=None)
+    assert call(client, user, disconnected, "post", f"/contacts/{kee.id}/archive", {}).json() == {
+        "message": "Kee Wah Bakery archived."}
+    kee.refresh_from_db()
+    assert (kee.record_status, kee.xero_contact_id) == ("archived", "x-kee")
+    assert kee.minty_changed_at is not None
+    assert xero.sent == []
 
 
 @pytest.mark.django_db
@@ -451,26 +456,23 @@ def test_xero_not_answering_the_search_adds_nothing(client, user, live, xero, mo
 
 @pytest.mark.django_db
 def test_a_contact_linked_to_xero_is_changed_in_xero_only_and_minty_ones_here(client, user, live, xero):
-    """The user's rule (2026-11-19, as for accounts): a contact linked to Xero can't be renamed or
-    deleted in Minty; one made in Minty, not in Xero yet, can - with no Xero call."""
+    """The user's rule (2026-11-19, as for accounts): a contact linked to Xero can't be renamed in
+    Minty; one made in Minty, not in Xero yet, can - with no Xero call. No contact is deleted (owner,
+    2026-12-02)."""
     kee = contact(live, "Kee Wah", source="xero", xero_id="x-kee")
     said = "This contact comes from Xero. Change it in Xero, and Minty follows."
     renamed = call(client, user, live, "patch", f"/contacts/{kee.id}", {"name": "Kee Wah Bakery"})
     assert (renamed.status_code, renamed.json()["error"]) == (409, said)
-    gone = call(client, user, live, "delete", f"/contacts/{kee.id}")
-    assert (gone.status_code, gone.json()["error"]) == (409, said)
     assert XeroContactSync.objects.get(id=kee.id).name == "Kee Wah"
 
     own = contact(live, "Sam's Fish")
     assert call(client, user, live, "patch", f"/contacts/{own.id}", {"name": "Sam's Seafood"}).status_code == 200
-    assert call(client, user, live, "delete", f"/contacts/{own.id}").json() == {"message": "Sam's Seafood deleted."}
-    template = contact(live, "Walk-in Customer", source="template")
-    assert call(client, user, live, "delete", f"/contacts/{template.id}").status_code == 200  # the company's copy
     assert xero.sent == []
 
 
 @pytest.mark.django_db
-def test_a_used_contact_is_refused_and_stays(client, user, live, xero):
+def test_no_contact_is_ever_deleted_used_or_not(client, user, live, xero):
+    """Contacts are archived, never deleted (owner, 2026-12-02): the address has no DELETE."""
     from minty_db.models import EntityPettycashSettings, Report
 
     kee = contact(live, "Kee Wah")  # made in Minty: linked ones aren't deleted here at all
@@ -484,19 +486,21 @@ def test_a_used_contact_is_refused_and_stays(client, user, live, xero):
 
     read = {c["name"]: c["used"] for c in call(client, user, live, "get", "/contacts").json()["contacts"]}
     assert read == {"Kee Wah": True, "Walk-in Customer": True, "Sam's Fish": True}
-    refused = call(client, user, live, "delete", f"/contacts/{kee.id}")
-    assert refused.status_code == 409
-    assert refused.json()["error"] == "Kee Wah is used by 1 expense. Archive it instead."
-    for row in (walk_in, survivor):
-        assert call(client, user, live, "delete", f"/contacts/{row.id}").status_code == 409
-    assert xero.sent == []  # Xero is never told
-    assert XeroContactSync.objects.filter(entity_id=live.id, record_status="active").count() == 3
+    unused = contact(live, "Lam Kee")
+    template = contact(live, "Walk-in Takeaway", source="template")
+    for row in (kee, walk_in, survivor, unused, template):
+        gone = call(client, user, live, "delete", f"/contacts/{row.id}")
+        assert (gone.status_code, gone.json()) == (405, {"error": "That isn't something this address does."})
+    assert xero.sent == []
+    assert XeroContactSync.objects.filter(entity_id=live.id, record_status="active").count() == 5
 
 
 @pytest.mark.django_db
 def test_an_unknown_id_is_not_found(client, user, entity):
-    for path in (f"/accounts/{uuid.uuid4()}", "/accounts/nope", f"/contacts/{uuid.uuid4()}"):
+    for path in (f"/accounts/{uuid.uuid4()}", "/accounts/nope"):
         assert call(client, user, entity, "delete", path).status_code == 404
+    for path in (f"/contacts/{uuid.uuid4()}/archive", "/contacts/nope/archive"):
+        assert call(client, user, entity, "post", path, {}).status_code == 404
 
 
 # ---- Minty's accounts (owner, 2026-11-12: "I should be able to add existing ones from Minty") ----
@@ -551,9 +555,9 @@ def xero_contact_copy(entity, guid, name, status="ACTIVE"):
 
 
 @pytest.mark.django_db
-def test_a_deleted_unused_contact_added_again_is_linked_as_it_stands_never_restored(client, user, live, xero):
-    """Minty never restores anything in the customer's Xero (doc C4): Xero's archived contact of the
-    name is linked again as it is; publish asks to restore it there or map it."""
+def test_a_deleted_unused_contact_added_again_is_linked_and_restored_in_xero(client, user, live, xero):
+    """Like Xero (owner, 2026-12-02): Xero's archived contact of the name is linked again and set
+    ACTIVE there, so the picker's answer is usable at once."""
     kee = contact(live, "Kee Wah", source="xero", xero_id="x-kee")
     xero_contact_copy(live, "x-kee", "Kee Wah", status="ARCHIVED")
     XeroContactSync.objects.filter(id=kee.id).delete()  # deleted before 2026-11-19, archived in Xero then
@@ -561,9 +565,9 @@ def test_a_deleted_unused_contact_added_again_is_linked_as_it_stands_never_resto
 
     again = call(client, user, live, "post", "/contacts", {"name": "kee wah"})
     assert again.status_code == 201 and again.json()["message"] == "Kee Wah is back."
-    assert len(xero.sent) == sent  # nothing restored, nothing made
+    assert xero.sent[sent:] == [("POST", "Contacts", {"Contacts": [{"ContactID": "x-kee", "ContactStatus": "ACTIVE"}]})]
     assert XeroContactSync.objects.get(entity_id=live.id, record_status="active").xero_contact_id == "x-kee"
-    assert XeroContact.objects.get(entity_id=live.id, xero_guid="x-kee").status == "ARCHIVED"
+    assert XeroContact.objects.get(entity_id=live.id, xero_guid="x-kee").status == "ACTIVE"
 
 
 @pytest.mark.django_db
@@ -580,7 +584,8 @@ def test_an_archived_used_contact_added_again_is_the_same_row_back(client, user,
     assert again.status_code == 201 and again.json()["contact"]["id"] == str(kee.id)
     kee.refresh_from_db()
     assert kee.record_status == "active"
-    assert xero.sent == []  # never restored in Xero (doc C4)
+    # restored in Xero too while live (owner, 2026-12-02; was C4's "never restored")
+    assert xero.sent == [("POST", "Contacts", {"Contacts": [{"ContactID": "x-kee", "ContactStatus": "ACTIVE"}]})]
 
 
 @pytest.mark.django_db
@@ -775,25 +780,22 @@ def test_a_cashier_neither_archives_nor_restores(client, user, entity):
 
 
 @pytest.mark.django_db
-def test_a_used_contacts_delete_says_what_uses_it_and_offers_archive(client, user, entity):
+def test_an_unused_contact_is_archived_too_never_deleted(client, user, entity):
+    """Archive only (owner, 2026-12-02): used or not, the contact's row stays, archived."""
     kee = contact(entity, "Kee Wah")
-    _expenses(entity, 3, contact_id=kee.id)
-    _bills(entity, 2, contact_id=kee.id)
-    refused = call(client, user, entity, "delete", f"/contacts/{kee.id}")
-    assert (refused.status_code, refused.json()) == (
-        409, {"error": "Kee Wah is used by 3 expenses and 2 bills. Archive it instead.", "can_archive": True})
-    row = call(client, user, entity, "get", "/contacts").json()["contacts"][0]
-    assert (row["used_note"], row["can_archive"]) == ("Kee Wah is used by 3 expenses and 2 bills. Archive it instead.",
-                                                      True)
+    done = call(client, user, entity, "post", f"/contacts/{kee.id}/archive", {})
+    assert (done.status_code, done.json()) == (200, {"message": "Kee Wah archived."})
+    assert XeroContactSync.objects.get(id=kee.id).record_status == "archived"
+    assert call(client, user, entity, "post", f"/contacts/{kee.id}/restore", {}).status_code == 200
 
 
 @pytest.mark.django_db
-def test_a_contact_daily_closing_uses_is_neither_deleted_nor_archived(client, user, entity):
+def test_a_contact_daily_closing_uses_is_not_archived(client, user, entity):
     walk_in = contact(entity, "Walk-in Customer")
     EntityPettycashSettings.objects.create(entity_id=entity.id, cash_sale_contact_id=walk_in.id)
     said = "Walk-in Customer is used in Petty Cash Settings. Choose another contact there first."
-    assert call(client, user, entity, "delete", f"/contacts/{walk_in.id}").json() == {"error": said}
-    assert call(client, user, entity, "post", f"/contacts/{walk_in.id}/archive", {}).json() == {"error": said}
+    refused = call(client, user, entity, "post", f"/contacts/{walk_in.id}/archive", {})
+    assert (refused.status_code, refused.json()) == (409, {"error": said})
 
 
 @pytest.mark.django_db
@@ -822,8 +824,41 @@ def test_a_contact_is_not_restored_over_one_of_the_same_name(client, user, entit
 
 
 @pytest.mark.django_db
-def test_a_contact_linked_to_xero_is_archived_in_xero_while_live(client, user, live):
+def test_a_contact_linked_to_xero_is_archived_in_xero_while_live(client, user, live, xero):
+    """Like Xero (owner, 2026-12-02): archived in Xero first, then here; restore sets it ACTIVE there
+    too. The stored copy follows, and the archived list still offers it back."""
     kee = contact(live, "Kee Wah", source="xero", xero_id="x-kee")
+    copy = xero_contact_copy(live, "x-kee", "Kee Wah")
+    XeroContactSync.objects.filter(id=kee.id).update(xero_contact_link_id=copy.id)
     resp = call(client, user, live, "post", f"/contacts/{kee.id}/archive", {})
-    assert (resp.status_code, resp.json()["error"]) == (
-        409, "This contact comes from Xero. Change it in Xero, and Minty follows.")
+    assert (resp.status_code, resp.json()) == (200, {"message": "Kee Wah archived."})
+    assert xero.sent == [("POST", "Contacts", {"Contacts": [{"ContactID": "x-kee", "ContactStatus": "ARCHIVED"}]})]
+    kee.refresh_from_db()
+    assert (kee.record_status, kee.minty_changed_at) == ("archived", None)
+    assert XeroContact.objects.get(id=copy.id).status == "ARCHIVED"
+    read = call(client, user, live, "get", "/contacts").json()
+    assert [c["name"] for c in read["archived_contacts"]] == ["Kee Wah"]
+
+    back = call(client, user, live, "post", f"/contacts/{kee.id}/restore", {})
+    assert (back.status_code, back.json()["message"]) == (200, "Kee Wah is back.")
+    assert xero.sent[-1] == ("POST", "Contacts", {"Contacts": [{"ContactID": "x-kee", "ContactStatus": "ACTIVE"}]})
+    assert XeroContactSync.objects.get(id=kee.id).record_status == "active"
+    assert XeroContact.objects.get(id=copy.id).status == "ACTIVE"
+
+
+@pytest.mark.django_db
+def test_xero_refusing_the_archive_changes_nothing(client, user, live, xero):
+    kee = contact(live, "Kee Wah", source="xero", xero_id="x-kee")
+    xero.refuse = "This contact has outstanding transactions and cannot be archived."
+    resp = call(client, user, live, "post", f"/contacts/{kee.id}/archive", {})
+    assert (resp.status_code, resp.json()) == (
+        409, {"error": "This contact has outstanding transactions and cannot be archived."})
+    assert XeroContactSync.objects.get(id=kee.id).record_status == "active"
+
+
+@pytest.mark.django_db
+def test_a_minty_contact_of_a_live_company_is_archived_with_no_xero_call(client, user, live, xero):
+    own = contact(live, "Sam's Fish")
+    assert call(client, user, live, "post", f"/contacts/{own.id}/archive", {}).status_code == 200
+    assert call(client, user, live, "post", f"/contacts/{own.id}/restore", {}).status_code == 200
+    assert xero.sent == []

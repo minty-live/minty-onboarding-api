@@ -89,8 +89,8 @@ contacts = _door({
     "POST": lambda user, entity, body: chart.add_contact(user, entity, body),
 })
 contact = _door({
+    # no DELETE: a contact is archived, never deleted (owner, 2026-12-02)
     "PATCH": lambda user, entity, body, contact_id: chart.edit_contact(user, entity, contact_id, body),
-    "DELETE": lambda user, entity, _body, contact_id: chart.delete_contact(user, entity, contact_id),
 })
 contact_archive = _door({
     "POST": lambda user, entity, _body, contact_id: chart.archive_contact(user, entity, contact_id),

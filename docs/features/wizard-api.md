@@ -301,13 +301,16 @@ claims `entity_id` and `user_id`; anything else 401). The person's rights are ch
   call. The reads still carry the role's `permissions`; the page reads `xero_live` to hide the
   buttons. Accounts are never merged (the user, 2026-11-24); contacts keep accounts-api's Merge.
   Contacts are unaffected (below).
-- **With or without Xero.** A company live on Xero (`xero_connected` + a token) gets each change in
-  Xero first - `PUT /Accounts`, `POST /Accounts/{id}` (an edit, or `Status: ARCHIVED`), `POST
-  /Contacts` (a new one, a rename or `ContactStatus: ARCHIVED`); Xero's refusal is a sentence
-  (422, `core/xero_client.write`), unanswered 502, and nothing changes in Minty. A live company with
-  no token: 409, reconnect. Not live: the company's own Minty rows; a row already linked to Xero
-  waits for a reconnect (409).
-- **A used account or contact can't be deleted** (owner, 2026-11-18): refused with 409, checked before
+- **With or without Xero.** A live company (`xero_connected` + a token) writes to Xero only for a
+  contact: `POST /Contacts` makes a new one (C5), and `chart.set_contact_status` sends `ContactStatus`
+  `ARCHIVED`/`ACTIVE` when a linked contact is archived or restored (owner, 2026-12-02). Accounts are
+  never written to Xero (A1), and a contact rename never is. Xero's refusal is a sentence (422 for a
+  new contact, 409 for an archive or restore), unanswered 502, and nothing changes in Minty. A live
+  company with no token: 409, reconnect.
+- **A contact is never deleted, only archived** (owner, 2026-12-02: like Xero), used or not: the
+  internal contact address has no `DELETE` (405) and `chart.delete_contact` is gone. The sync's own
+  clean-up at connect/reconnect (accounts-api `connect.py`) still deletes unused rows Xero lacks.
+- **A used account can't be deleted** (owner, 2026-11-18): refused with 409, checked before
   Xero is told anything. Settings' refusal says what uses it and offers Archive (the user, 2026-11-27):
   "<name> is used by 12 expenses and 3 bills. Archive it instead." with `can_archive: true` (a bill counts
   once however many lines name it), or "<name> is used in Petty Cash Settings. Choose another account
@@ -316,8 +319,10 @@ claims `entity_id` and `user_id`; anything else 401). The person's rights are ch
   or Petty Cash Settings, so it can't be deleted."). "Used" is accounts-api's rule (`xero/services/usage.py`): an expense line,
   a bill line (by id, or by code on a line saved before `bill_line.account_id`), daily closing's
   accounts or contacts, or a record combined into it (`merged_into_id`); accounting's `_used`/`_held`
-  and chart's `_contacts_used`. An unused one is deleted (archived in Xero when linked). Rows
-  archived before that day (the old rule) still come back when added again.
+  and chart's `_contacts_used`. An unused account is deleted (Minty only). Rows archived before that
+  day (the old rule) still come back when added again. A contact's read still carries `used_note` /
+  `can_archive`; a `used_note` with `can_archive: false` is the Petty Cash Settings sentence, which
+  Settings' Archive dialog shows instead of archiving.
 - **No duplicate contacts.** Names are unique per company among active ones (case and inner spaces
   ignored; 409 naming the existing one). A live company's new contact links to Xero's contact of
   that name - the stored copies, then a live `GET /Contacts?searchTerm=` narrowed to the exact name
@@ -331,18 +336,21 @@ claims `entity_id` and `user_id`; anything else 401). The person's rights are ch
 - **Deleted, then added again: brought back, never a twin** (owner, 2026-11-12). An account added
   with the code, name and type of one the company deleted - or a contact with the name of one - is
   that one: Minty's archived row restored (its name kept; modules and old-reader rows on again), or,
-  its row gone, the archived Xero copy linked to a new row; set ACTIVE in Xero when it is there
-  ("<name> is back."). A delete marks Minty's copy (`xero_account` / `xero_contact`) archived at
-  once, so nothing links to it meanwhile. Offline, a row still linked to Xero is refused: "<name>
-  was archived in Xero. Reconnect Xero to bring it back."
+  its row gone, the archived Xero copy linked to a new row as it stands ("<name> is back."). Adding
+  never writes to Xero: a contact still archived there is restored in Xero at its first publish
+  (owner, 2026-12-02).
 - **Archive and restore** (the user, 2026-11-27): `POST .../accounts/<id>/archive` (COA_DELETE) sets
   `record_status = 'archived'` - Xero's `status` untouched, so it is never taken for an account Xero
   archived (A3) - and turns off its Petty Cash tick, bill code and module rows: out of every picker, still
   shown on old records (they read it by id). `.../restore` (COA_CREATE) brings it back, refused 409 when
-  another account took its code or name. Contacts the same (`.../contacts/<id>/archive|restore`): off the
-  supplier lists, refused 409 on a name another contact holds. Not while live on Xero (a linked contact
-  while live: changed in Xero), nor one daily closing uses. The reads list them apart (`archived_accounts`,
-  `archived_contacts`). A connected company's chart is Xero's: an account or contact archived while
+  another account took its code or name. Accounts: not while live on Xero. Contacts
+  (`.../contacts/<id>/archive|restore`, owner 2026-12-02): used or not, live or not - off the supplier
+  lists, refused 409 on a name another contact holds (restore) or one daily closing uses (archive). A
+  linked contact of a live company is archived/restored in Xero first (`set_contact_status`; Xero's
+  refusal = 409 with its sentence, nothing changed) and its stored `xero_contact` copy follows; a linked
+  one waits while a matching is open (`MATCHING_OPEN`); offline only Minty changes, marked
+  `minty_changed_at`. The reads list them apart (`archived_accounts`, `archived_contacts` - one archived
+  in Xero too is listed). A connected company's chart is Xero's: an account or contact archived while
   disconnected comes back at the sync (accounts-api `sync.apply_accounts` / `apply_contacts`).
 - Tests: `tests/test_chart.py`.
 
@@ -378,9 +386,11 @@ a company `connected` (only matching does, once its accounts and suppliers are i
 - **A3**: `GET .../accounts` rows carry `gone_from_xero`; a linked account Xero archived or removed (the
   sync archives it here too - a trigger follows its status) stays in the list while records use it, for
   Settings to ask the person to map it.
-- **C4**: Minty never restores anything in Xero - a deleted account or contact added again comes back in
-  Minty only; Xero's archived contact of the name is linked as it stands.
-- **Linked contacts are changed in Xero only while live** (the user, 2026-11-19): `chart.edit_contact` /
-  `delete_contact` refuse a contact with a Xero id while live - 409 "This contact comes from Xero. Change
-  it in Xero, and Minty follows." With Xero off they are renamed and deleted here, marked as accounts are
-  (the user, 2026-11-27); while a matching is open they wait (`MATCHING_OPEN`).
+- **C4, replaced 2026-12-02 (owner):** publish restores an archived contact by itself, in Minty and in
+  Xero (petty-cash-api, payment-request-api); Settings' archive/restore of a linked contact while live
+  goes to Xero too, and so does a contact added again while live (its Xero contact set ACTIVE; one
+  linked to an earlier organisation is not). An account is never restored in Xero.
+- **Linked contacts are renamed in Xero only while live** (the user, 2026-11-19): `chart.edit_contact`
+  refuses a contact with a Xero id while live - 409 "This contact comes from Xero. Change it in Xero, and
+  Minty follows." With Xero off they are renamed and archived here, marked as accounts are (the user,
+  2026-11-27); while a matching is open they wait (`MATCHING_OPEN`). Archive/restore: above.

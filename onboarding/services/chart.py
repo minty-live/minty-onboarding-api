@@ -124,11 +124,47 @@ def _linked_waits(entity: Entity, linked) -> None:
 
 
 def _linked_contact_waits(entity: Entity, contact: XeroContactSync) -> None:
-    """A contact linked to Xero is changed in Xero while live (the user, 2026-11-19) and waits while a
-    matching is open; with Xero off it is Minty's (the user, 2026-11-27)."""
+    """A contact linked to Xero is renamed in Xero while live (the user, 2026-11-19) and waits while a
+    matching is open; with Xero off it is Minty's (the user, 2026-11-27). Archive and restore don't
+    ask this: they go to Xero too (``_contact_status``)."""
     if contact.xero_contact_id and xero_connected(entity):
         raise _Stop({"error": CONTACT_FROM_XERO}, 409)
     _linked_waits(entity, contact.xero_contact_id)
+
+
+def set_contact_status(token, entity: Entity, xero_contact_id: str, status: str) -> None:
+    """The contact archived (``ARCHIVED``) or restored (``ACTIVE``) in Xero (owner, 2026-12-02: like
+    Xero's own contacts). Xero's refusal - say, a contact with an outstanding balance - is a 409 with
+    Xero's sentence, so nothing changes in Minty either."""
+    try:
+        xero_client.write(token, entity.xero_org_id, "POST", "Contacts",
+                          {"Contacts": [{"ContactID": xero_contact_id, "ContactStatus": status}]})
+    except xero_client.XeroRefused as refused:
+        logger.warning("chart: Xero refused contact %s -> %s for entity %s: %s", xero_contact_id, status,
+                       entity.id, refused.sentence)
+        raise _Stop({"error": refused.sentence}, 409) from None
+    except xero_client.XeroUnanswered:
+        raise _Stop(UNANSWERED, 502) from None
+
+
+def _contact_status(entity: Entity, contact: XeroContactSync, status: str) -> None:
+    """Archive or restore, Xero's half: a linked contact of a live company changes in Xero first, and
+    its stored copy follows; one waits while a matching is open; offline only Minty changes (marked
+    for the reconnect)."""
+    _linked_waits(entity, contact.xero_contact_id)
+    token = _xero(entity) if contact.xero_contact_id else None
+    if token is None:
+        return
+    set_contact_status(token, entity, contact.xero_contact_id, status)
+    XeroContact.objects.filter(entity_id=entity.id, xero_org_id=str(entity.xero_org_id),
+                               xero_guid=contact.xero_contact_id).update(status=status)
+
+
+def _restore_in_xero(token, entity: Entity, xero_contact_id: str) -> None:
+    """A linked contact set ACTIVE in Xero, and its stored copy with it."""
+    set_contact_status(token, entity, xero_contact_id, "ACTIVE")
+    XeroContact.objects.filter(entity_id=entity.id, xero_org_id=str(entity.xero_org_id),
+                               xero_guid=xero_contact_id).update(status="ACTIVE")
 
 
 def _send(token, entity: Entity, method: str, path: str, body: dict) -> dict:
@@ -484,11 +520,10 @@ def _contact_uses(entity_id, ids) -> dict:
 
 
 def _archived_contacts(entity_id) -> list[XeroContactSync]:
-    """The contacts the company archived (the user, 2026-11-27): not merged away, and not one Xero
-    archived (its stored copy says so)."""
+    """The contacts the company archived (the user, 2026-11-27), not merged away. One archived in Xero
+    too is listed: Minty archives a live company's linked contact there (owner, 2026-12-02)."""
     rows = XeroContactSync.objects.filter(entity_id=entity_id, record_status="archived", merged_into__isnull=True)
-    gone = set(XeroContact.objects.filter(entity_id=entity_id).exclude(status="ACTIVE").values_list("id", flat=True))
-    return sorted((c for c in rows if c.xero_contact_link_id not in gone), key=lambda c: _key(c.name))
+    return sorted(rows, key=lambda c: _key(c.name))
 
 
 def _contacts_used(entity_id) -> set:
@@ -609,10 +644,10 @@ def find_or_make_contact(user_id, entity: Entity, name: str, token: str | None) 
 
 
 def _bring_contact_back(entity: Entity, name: str, token) -> XeroContactSync | None:
-    """The contact the company deleted with this name, brought back: its archived row active again,
+    """The contact the company archived with this name, brought back: its archived row active again,
     or - its row gone - Xero's archived contact of the name linked to a new row as it stands. None
-    when there is none. Minty never restores anything in the customer's Xero (owner's decisions doc
-    C4, 2026-11-19): one Xero still holds archived is asked about at publish."""
+    when there is none. While live a linked one is set ACTIVE in Xero first, like Xero's own restore
+    (owner, 2026-12-02; was C4's "never restored")."""
     key = _key(name)
     if _holder(entity.id, name) is not None:
         return None
@@ -621,6 +656,8 @@ def _bring_contact_back(entity: Entity, name: str, token) -> XeroContactSync | N
                   key=lambda c: not c.xero_contact_id)
     if gone:
         row = gone[0]
+        if token and row.xero_contact_id and row.xero_org_id == str(entity.xero_org_id):
+            _restore_in_xero(token, entity, row.xero_contact_id)
         XeroContactSync.objects.filter(id=row.id).update(record_status="active")
         row.record_status = "active"
         logger.info("chart: entity %s brought contact %s back", entity.id, row.id)
@@ -633,6 +670,7 @@ def _bring_contact_back(entity: Entity, name: str, token) -> XeroContactSync | N
                  .exclude(status="ACTIVE") if _key(c.name) == key and c.xero_guid not in held), None)
     if copy is None:
         return None
+    _restore_in_xero(token, entity, copy.xero_guid)
     row = XeroContactSync.objects.create(entity_id=entity.id, name=copy.name[:150], source="xero",
                                          xero_contact_id=copy.xero_guid, xero_org_id=str(entity.xero_org_id),
                                          xero_contact_link_id=copy.id, category="expense_contact")
@@ -670,46 +708,34 @@ def edit_contact(user_id, entity_id, contact_id, payload: dict) -> tuple[dict, i
 
 
 @_answer
-def delete_contact(user_id, entity_id, contact_id) -> tuple[dict, int]:
-    """The company's contact taken away: deleted. A used one is refused (owner, 2026-11-18); one
-    linked to Xero is refused too - it is changed in Xero only (the user, 2026-11-19, as for
-    accounts)."""
-    entity = _gate(user_id, entity_id, Permission.COA_DELETE)
-    contact = _own_contact(entity_id, contact_id)
-    _linked_contact_waits(entity, contact)
-    if contact.id in _contacts_used(entity_id):
-        _refuse_used(contact.name, "contact", *_contact_uses(entity_id, [contact.id])[contact.id])
-    contact.delete()
-    logger.info("chart: entity %s deleted contact %s", entity_id, contact_id)
-    return {"message": f"{contact.name} deleted."}, 200
-
-
-@_answer
 def archive_contact(user_id, entity_id, contact_id) -> tuple[dict, int]:
     """Archived (the user, 2026-11-27): off the Petty Cash and Payment Request supplier lists, still
-    shown on old records. A contact linked to Xero is archived in Xero while live; not one daily
-    closing uses."""
+    shown on old records. A contact is never deleted - archived, used or not (owner, 2026-12-02); a
+    linked one is archived in Xero first while live. Not one daily closing uses."""
     entity = _gate(user_id, entity_id, Permission.COA_DELETE)
     contact = _own_contact(entity_id, contact_id)
-    _linked_contact_waits(entity, contact)
     if _contact_in_settings(entity_id, contact.id):
         _refuse_used(contact.name, "contact", 0, 0, True)
+    _contact_status(entity, contact, "ARCHIVED")
     XeroContactSync.objects.filter(id=contact.id).update(record_status="archived")
+    accounting.mark_offline_change(entity, contact)
     logger.info("chart: entity %s archived contact %s", entity_id, contact.id)
     return {"message": f"{contact.name} archived."}, 200
 
 
 @_answer
 def restore_contact(user_id, entity_id, contact_id) -> tuple[dict, int]:
-    """A contact the company archived, back on the lists - unless another took its name meanwhile."""
+    """A contact the company archived, back on the lists - unless another took its name meanwhile. A
+    linked one is set ACTIVE in Xero first while live (owner, 2026-12-02)."""
     entity = _gate(user_id, entity_id, Permission.COA_CREATE)
     contact = next((c for c in _archived_contacts(entity_id) if str(c.id) == str(contact_id)), None)
     if contact is None:
         raise _Stop(CONTACT_GONE, 404)
-    _linked_contact_waits(entity, contact)
     _taken(entity_id, contact.name, exclude=contact.id)
+    _contact_status(entity, contact, "ACTIVE")
     XeroContactSync.objects.filter(id=contact.id).update(record_status="active")
     contact.record_status = "active"
+    accounting.mark_offline_change(entity, contact)
     logger.info("chart: entity %s restored contact %s", entity_id, contact.id)
     return {"contact": _contact_row(contact, contact.id in _contacts_used(entity_id)),
             "message": f"{contact.name} is back."}, 200
