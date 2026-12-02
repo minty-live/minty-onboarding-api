@@ -90,6 +90,18 @@ def test_accounts_api_unreachable_refuses_a_sign_in_not_confirmed_lately_with_a_
 
 
 @pytest.mark.django_db
+def test_someone_who_owes_the_terms_is_refused_with_a_403_until_they_accept(client, user, plans, modules, policy,
+                                                                           hub_sessions):
+    # The T&C rework (2026-12-02, fail closed): accounts-api's touch says the Terms are owed.
+    hub_sessions.owe_terms("s1")
+    resp = client.get(PLANS, HTTP_AUTHORIZATION=f"Bearer {make_token(user.id, sid='s1')}")
+    assert resp.status_code == 403
+    assert resp.json() == {"error": "Accept Minty's terms to continue.", "code": "terms_acceptance_required"}
+    hub_sessions.accept_terms("s1")
+    assert client.get(PLANS, HTTP_AUTHORIZATION=f"Bearer {make_token(user.id, sid='s1')}").status_code == 200
+
+
+@pytest.mark.django_db
 def test_an_expired_token_whose_sign_in_has_ended_says_so(client, user, plans, modules, policy, hub_sessions):
     """The usual case after 60 idle minutes: the token ran out AND the sign-in ended."""
     hub_sessions.end("gone")
