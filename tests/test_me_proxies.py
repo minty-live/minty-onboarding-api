@@ -163,6 +163,55 @@ def test_contact_forwards_the_token_and_the_body_unchanged(client, auth, monkeyp
     assert kwargs["headers"]["Authorization"] == auth["HTTP_AUTHORIZATION"]
 
 
+def test_contact_forwards_a_form_with_its_files_unchanged(client, auth, monkeypatch):
+    """Since ``@minty/shared`` v0.49 the chat posts a multipart form carrying files (user,
+    2026-12-04): each answer goes on as a form field and each file as a ``files`` part with its
+    name, content and type - accounts-api checks them all; nothing is checked here."""
+    from django.core.files.uploadedfile import SimpleUploadedFile
+
+    rec = _install(monkeypatch, body={"sent": True, "reply_to": "ada@example.com"})
+    streamed = []
+    record = rec.__call__
+
+    def reading(method, url, **kwargs):
+        # the uploads are streamed, and closed once the request is over: read them in the call
+        streamed.extend((field, name, part.read(), mime) for field, (name, part, mime) in kwargs["files"])
+        return record(method, url, **kwargs)
+
+    monkeypatch.setattr(requests, "request", reading)
+    form = {"name": "Ada", "topic": "Technical issue", "message": "Help", "app": "minty-onboarding-web"}
+    files = [
+        SimpleUploadedFile("shot.png", b"\x89PNG-1", content_type="image/png"),
+        SimpleUploadedFile("report.pdf", b"%PDF-2", content_type="application/pdf"),
+    ]
+
+    resp = client.post(CONTACT, {**form, "files": files}, **auth)
+
+    assert resp.status_code == 200
+    assert resp.json() == {"sent": True, "reply_to": "ada@example.com"}
+    [(method, url, kwargs)] = rec.calls
+    assert method == "POST"
+    assert url == f"{settings.ACCOUNTS_API_URL}/api/me/contact"
+    assert kwargs["json"] is None
+    assert kwargs["data"] == form
+    assert streamed == [
+        ("files", "shot.png", b"\x89PNG-1", "image/png"),
+        ("files", "report.pdf", b"%PDF-2", "application/pdf"),
+    ]
+    assert kwargs["headers"]["Authorization"] == auth["HTTP_AUTHORIZATION"]
+    assert "Content-Type" not in kwargs["headers"]
+
+
+def test_contact_forwards_a_form_without_files(client, auth, monkeypatch):
+    rec = _install(monkeypatch, body={"sent": True})
+    form = {"name": "Ada", "topic": "Technical issue", "message": "Help", "app": "minty-onboarding-web"}
+
+    assert client.post(CONTACT, form, **auth).status_code == 200
+    [(_, _, kwargs)] = rec.calls
+    assert kwargs["data"] == form
+    assert kwargs["files"] == []
+
+
 @pytest.mark.parametrize("status", [403, 422, 429, 502])
 def test_contact_relays_flasks_refusal(client, auth, monkeypatch, status):
     refusal = {"error": "That's a lot of messages in one hour.", "fields": {}}

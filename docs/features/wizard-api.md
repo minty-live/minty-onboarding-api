@@ -240,9 +240,12 @@ nothing is validated here):
   sentence to show).
 - `GET /me/subscriptions[?page=&per_page=]` → minty-subscription-api `GET /api/me/subscriptions`
   (paging forwarded only when sent, for that service to validate).
-- `POST /me/contact` → Flask `POST /api/me/contact`, the "Talk to Minty" chat's message
-  (`{topic, message, app, entity?}`) forwarded as is; Flask takes the sender from the token,
-  validates and mails it (403/422/429/502 with the sentence to show).
+- `POST /me/contact` → accounts-api `POST /api/me/contact`, the "Talk to Minty" chat's message
+  forwarded as is: since `@minty/shared` v0.49 (2026-12-04) a multipart form - the answers plus a
+  `files` part per attachment, passed on as a form with each file's name, content and type
+  (`minty_client.forward(data=, files=)`; `requests` sends a form without files urlencoded) - or
+  the old JSON body. accounts-api takes the sender from the token, validates the answers and the
+  files, and mails them (403/422/429/502 with the sentence to show).
 
 They are not Flask onboarding paths. Both upstreams accept the onboarding-scoped token (Flask's
 `hub_api.guard` and the subscription API's `SelfBearerAuth` check the signature and the person,

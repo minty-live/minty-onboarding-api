@@ -13,6 +13,8 @@ for membership by Flask). Nothing is validated here -- Flask owns the profile ru
 this service adds no privilege of its own. Token-gated by the API's default auth.
 """
 
+import json
+
 from ninja import Body, Router
 
 from core import minty_client, subscription_client
@@ -48,10 +50,23 @@ def patch_my_profile(request, entity: str = "", payload: dict = Body(default={})
 
 
 @me_router.post("/me/contact")
-def post_my_contact(request, payload: dict = Body(default={})):
-    """Flask's ``POST /api/me/contact`` -- the "Talk to Minty" chat's message,
-    ``{topic, message, app, entity?}``; Flask takes the sender from the token, validates and
-    mails it, and answers 403/422/429/502 with the sentence to show."""
+def post_my_contact(request):
+    """accounts-api's ``POST /api/me/contact`` -- the "Talk to Minty" chat's message. Since
+    ``@minty/shared`` v0.49 a multipart form (the answers, a ``files`` part per attachment; user,
+    2026-12-04), passed on as a form with each file's name, content and type; a JSON body as
+    before. accounts-api takes the sender from the token, validates the answers and the files,
+    mails them, and answers 403/422/429/502 with the sentence to show."""
+    if request.content_type in ("multipart/form-data", "application/x-www-form-urlencoded"):
+        data = {key: request.POST.get(key) for key in request.POST}
+        files = [
+            ("files", (f.name, f, f.content_type or "application/octet-stream"))
+            for f in request.FILES.getlist("files")
+        ]
+        return minty_client.proxy(request, "/api/me/contact", method="POST", data=data, files=files)
+    try:
+        payload = json.loads(request.body or b"{}")
+    except (ValueError, UnicodeDecodeError):
+        payload = {}
     return minty_client.proxy(request, "/api/me/contact", method="POST", json=payload)
 
 
