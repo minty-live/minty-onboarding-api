@@ -363,7 +363,12 @@ claims `entity_id` and `user_id`; anything else 401). The person's rights are ch
 `test_reference.py`, `test_accounting.py` (Accounting Setup; `PUT /accounting/accounts`: one call applies every change, any refusal writes nothing, Xero and system rows left alone, a cashier refused), `test_routes.py` (every path is
 registered; 30 ported, 17 proxied, 47 in all, 2026-11-10), `test_me_proxies.py` (the My Profile proxies), `test_finalize.py`, `test_char_schema.py`
 and `test_schema_name.py` (the schema), `test_settings_guard.py`; 399 passed + 1 skipped on
-2026-10-06 (SQLite and Postgres) against Minty's `01_schema_rebased.sql` (`MINTY_REPO`). End to end:
+2026-10-06 (SQLite and Postgres) against Minty's `01_schema_rebased.sql` (`MINTY_REPO`).
+**The contract (2026-12-07):** `docs/openapi.json` is the committed OpenAPI document (44 paths); `test_contract.py`
+fails when it differs from what `/api/onboarding/openapi.json` serves, so a changed path, parameter, status or
+schema - or a django-ninja/pydantic upgrade that reshapes them - is a deliberate diff: `manage.py export_openapi`
+writes it (`--check` only compares). Routes that answer an untyped dict are pinned only as far as the document
+describes them; the `/api/internal/chart/*` views are not in it. Same rule as minty-subscription-api. End to end:
 `minty-onboarding-web/e2e` (`stack`, `resume`, `xero`, `walk`).
 
 **Connecting Xero later (Settings Phase 2, 2026-11-11).** `accounting.minty_on_its_own` is

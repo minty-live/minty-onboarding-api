@@ -1,0 +1,1962 @@
+{
+  "components": {
+    "schemas": {
+      "CancelInviteIn": {
+        "properties": {
+          "invitation_id": {
+            "default": "",
+            "title": "Invitation Id",
+            "type": "string"
+          }
+        },
+        "title": "CancelInviteIn",
+        "type": "object"
+      },
+      "CreateEntityIn": {
+        "description": "Every field optional at the schema level so the validators below produce Flask's\nexact sentences rather than ninja's field-name messages.\n\nThe aliases are Flask's: the wizard settled on ``entity_name`` / ``country_id`` /\n``currency_id``, and the others are older callers still in the wild.",
+        "properties": {
+          "business_email": {
+            "default": "",
+            "title": "Business Email",
+            "type": "string"
+          },
+          "contact_phone": {
+            "default": "",
+            "title": "Contact Phone",
+            "type": "string"
+          },
+          "country": {
+            "default": "",
+            "title": "Country",
+            "type": "string"
+          },
+          "country_code": {
+            "default": "",
+            "title": "Country Code",
+            "type": "string"
+          },
+          "country_id": {
+            "default": "",
+            "title": "Country Id",
+            "type": "string"
+          },
+          "currency": {
+            "default": "",
+            "title": "Currency",
+            "type": "string"
+          },
+          "currency_code": {
+            "default": "",
+            "title": "Currency Code",
+            "type": "string"
+          },
+          "currency_id": {
+            "default": "",
+            "title": "Currency Id",
+            "type": "string"
+          },
+          "entity_name": {
+            "default": "",
+            "title": "Entity Name",
+            "type": "string"
+          },
+          "name": {
+            "default": "",
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "title": "CreateEntityIn",
+        "type": "object"
+      },
+      "EntityIn": {
+        "properties": {
+          "entity_id": {
+            "default": "",
+            "title": "Entity Id",
+            "type": "string"
+          }
+        },
+        "title": "EntityIn",
+        "type": "object"
+      },
+      "OpeningBalanceIn": {
+        "properties": {
+          "cash_addition": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cash Addition"
+          },
+          "entity_id": {
+            "default": "",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "opening_balance": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Opening Balance"
+          },
+          "opening_date": {
+            "default": "",
+            "title": "Opening Date",
+            "type": "string"
+          },
+          "transaction_date": {
+            "default": "",
+            "title": "Transaction Date",
+            "type": "string"
+          }
+        },
+        "title": "OpeningBalanceIn",
+        "type": "object"
+      },
+      "SalesMethodsIn": {
+        "properties": {
+          "delivery": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Delivery",
+            "type": "array"
+          },
+          "electronic": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Electronic",
+            "type": "array"
+          },
+          "entity_id": {
+            "default": "",
+            "title": "Entity Id",
+            "type": "string"
+          }
+        },
+        "title": "SalesMethodsIn",
+        "type": "object"
+      },
+      "SavedStepIn": {
+        "description": "``entity_id`` is in the BODY, not a header -- see core/auth.py.",
+        "properties": {
+          "entity_id": {
+            "default": "",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "saved_step": {
+            "title": "Saved Step"
+          }
+        },
+        "title": "SavedStepIn",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "OnboardingBearerAuth": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "The onboarding wizard's backend, extracted from Minty (Module 1).",
+    "title": "Minty Onboarding API",
+    "version": "1.0.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/onboarding/account-codes": {
+      "get": {
+        "description": "Step 5's lists, live from Xero, and the current choices. 409 until Xero is connected.",
+        "operationId": "onboarding_api_pettycash_get_account_codes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get Account Codes",
+        "tags": [
+          "Petty cash"
+        ]
+      },
+      "post": {
+        "operationId": "onboarding_api_pettycash_post_account_codes",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Account Codes",
+        "tags": [
+          "Petty cash"
+        ]
+      }
+    },
+    "/api/onboarding/accounting": {
+      "get": {
+        "description": "The step's answers, both account lists, the five daily-closing accounts, the next codes.",
+        "operationId": "onboarding_api_accounting_get_accounting",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get Accounting",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/accounting/accounts": {
+      "post": {
+        "description": "``{entity_id, code, name, type, description?, role?}`` - add an account (201).",
+        "operationId": "onboarding_api_accounting_post_account",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Account",
+        "tags": [
+          "Accounting setup"
+        ]
+      },
+      "put": {
+        "description": "4.3 / 4.4's Save & Next (2026-11-20) - ``{entity_id, kind, template_ids: [...], accounts:\n[{id?, code, name, type, description?}]}``: the list as the screen holds it, in one transaction\n(``accounting.save_accounts``). Answers the whole step.",
+        "operationId": "onboarding_api_accounting_put_accounts",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Put Accounts",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/accounting/accounts/{account_id}": {
+      "delete": {
+        "description": "Untick one account: deleted if nothing uses it, else archived.",
+        "operationId": "onboarding_api_accounting_delete_account",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Delete Account",
+        "tags": [
+          "Accounting setup"
+        ]
+      },
+      "patch": {
+        "description": "``{entity_id, code, name, type, description?}`` - edit one account.",
+        "operationId": "onboarding_api_accounting_patch_account",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "account_id",
+            "required": true,
+            "schema": {
+              "title": "Account Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Patch Account",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/accounting/autofill": {
+      "get": {
+        "description": "What Auto Fill offers for ``kind`` (``sales`` or ``expense``).",
+        "operationId": "onboarding_api_accounting_get_autofill",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get Autofill",
+        "tags": [
+          "Accounting setup"
+        ]
+      },
+      "post": {
+        "description": "``{entity_id, kind, template_ids: [...]}`` - add the chosen suggestions.",
+        "operationId": "onboarding_api_accounting_post_autofill",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Autofill",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/accounting/autofill/revert": {
+      "post": {
+        "description": "``{entity_id, kind}`` - take one list's Auto Fill rows back out (the used ones stay).",
+        "operationId": "onboarding_api_accounting_post_revert",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Revert",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/accounting/business": {
+      "post": {
+        "description": "4.2 - ``{entity_id, business_type: \"fnb\" | \"retail\" | \"service\" | \"general\" | null,\nuses_sales_cash: bool}`` (null business type = \"None of these\"; \"Not sure\" sends true).",
+        "operationId": "onboarding_api_accounting_post_business",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Business",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/accounting/mode": {
+      "post": {
+        "description": "4.1 - ``{entity_id, mode: \"minty\" | \"xero\"}``.",
+        "operationId": "onboarding_api_accounting_post_mode",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Mode",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/accounting/sales-accounts": {
+      "post": {
+        "description": "The sales accounts screen - ``{entity_id, cash: bool, electronic: bool, delivery: bool}``\n(owner, 2026-11-17): which sales methods Petty Cash Settings asks for. At least one.",
+        "operationId": "onboarding_api_accounting_post_sales_accounts",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Sales Accounts",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/accounting/slots": {
+      "post": {
+        "description": "``{entity_id, role, account_id | null}`` - choose (or clear) a daily-closing account.",
+        "operationId": "onboarding_api_accounting_post_slot",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Slot",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/accounting/xero-accounts": {
+      "post": {
+        "description": "X2, X3 - ``{entity_id, kind: \"sales\" | \"expense\", account_ids}``: exactly these of the\nXero chart's accounts are the ones Minty uses. Answers the whole step again.",
+        "operationId": "onboarding_api_accounting_post_xero_accounts",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Xero Accounts",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/accounting/xero-refresh": {
+      "post": {
+        "description": "Refresh from Xero - ``{entity_id}``: the chart synced now, then the whole step again.",
+        "operationId": "onboarding_api_accounting_post_xero_refresh",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Xero Refresh",
+        "tags": [
+          "Accounting setup"
+        ]
+      }
+    },
+    "/api/onboarding/bill-codes": {
+      "get": {
+        "description": "The bill codes a payment request may use and which are ticked.",
+        "operationId": "onboarding_api_pettycash_get_bill_codes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get Bill Codes",
+        "tags": [
+          "Petty cash"
+        ]
+      },
+      "post": {
+        "operationId": "onboarding_api_pettycash_post_bill_codes",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Bill Codes",
+        "tags": [
+          "Petty cash"
+        ]
+      }
+    },
+    "/api/onboarding/billing/accounts": {
+      "get": {
+        "operationId": "onboarding_api_billing_get_billing_accounts",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get Billing Accounts",
+        "tags": [
+          "Billing"
+        ]
+      },
+      "post": {
+        "operationId": "onboarding_api_billing_post_billing_accounts",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Billing Accounts",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/onboarding/billing/authorize": {
+      "post": {
+        "description": "Records per-entity billing consent -- who agreed that this card pays for this company.",
+        "operationId": "onboarding_api_billing_post_billing_authorize",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Billing Authorize",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/onboarding/billing/payment-methods": {
+      "get": {
+        "operationId": "onboarding_api_billing_get_billing_payment_methods",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get Billing Payment Methods",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/onboarding/billing/payment-methods/confirm": {
+      "post": {
+        "description": "Adopts a confirmed card: creates the Stripe customer and opens the billing account.",
+        "operationId": "onboarding_api_billing_post_confirm_payment_method",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Confirm Payment Method",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/onboarding/billing/payment-methods/default": {
+      "post": {
+        "description": "Kept for completeness; the wizard deliberately no longer calls it.",
+        "operationId": "onboarding_api_billing_post_default_payment_method",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Default Payment Method",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/onboarding/billing/payment-methods/setup-intent": {
+      "post": {
+        "description": "Returns a Stripe SetupIntent AND the publishable key.\n\nThe key comes from the subscription API rather than from a wizard build-time env var on\npurpose: one service owns the Stripe account, so the browser cannot end up talking to a\ndifferent account than the backend does.",
+        "operationId": "onboarding_api_billing_post_setup_intent",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Setup Intent",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/onboarding/contacts": {
+      "post": {
+        "operationId": "onboarding_api_pettycash_post_contacts",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Contacts",
+        "tags": [
+          "Petty cash"
+        ]
+      }
+    },
+    "/api/onboarding/contacts/create": {
+      "post": {
+        "description": "Creates a contact IN XERO (a supplier), stored so the dropdowns show it at once.",
+        "operationId": "onboarding_api_pettycash_post_contacts_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Contacts Create",
+        "tags": [
+          "Petty cash"
+        ]
+      }
+    },
+    "/api/onboarding/countries": {
+      "get": {
+        "description": "Country registry for the Step 1 dropdown.\n\n``country_info``'s PK is the ISO alpha-2 code, so ``country_id`` carries that code\ntoo. The duplicate key is kept because the wizard's submit-the-id contract needs no\nchange -- create and update both resolve codes.\n\nOrdered by ``display_order`` then name, so common countries can be floated above the\nalphabetical tail by setting a value below the 999 default. Ties fall back to\nalphabetical, which is what every row does while the default stands.\n\n``phone_code`` (``\"+852\"``) feeds the Phone Number picker; it is ``\"\"`` for a row without\none, and such a country is simply not offered there. ``currency_id`` is the country's own\ncurrency (or null): picking the country preselects it.",
+        "operationId": "onboarding_api_reference_countries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Countries",
+        "tags": [
+          "Reference"
+        ]
+      }
+    },
+    "/api/onboarding/create": {
+      "post": {
+        "description": "Create the company (Step 1). Answers 201 with ``{entity_id, name}``.\n\nOrder matters: everything is validated BEFORE the company is created, so a bad phone or\nemail -- or a missing country or currency -- is a 400 rather than a half-saved company the\nuser then has to find again.\n\nCountry and currency are required (owner, 2026-10-19: Step 1 no longer pre-fills Hong\nKong). A country alone is enough when the registry gives it a currency.\n\n201 is also returned when an abandoned in-progress company of the same name is reused --\nsee entity_create.create_entity_for_user. From the wizard's point of view the outcome is\nidentical: here is your company id.",
+        "operationId": "onboarding_api_entity_create_entity",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateEntityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Create Entity",
+        "tags": [
+          "Entity"
+        ]
+      }
+    },
+    "/api/onboarding/currencies": {
+      "get": {
+        "description": "Currency registry for the Step 1 dropdown, ordered by name.\n\nThe dropdown SHOWS ``currency_name`` but SUBMITS ``currency_id`` -- the uuid PK --\nso the created entity's ``currency_id`` FK gets a uuid rather than a code.\n\nThe response keys keep their historical names: ``iso_code`` carries\n``currency_info.currency_code``. Renaming it would be tidier and would break the\nwizard, so it stays.\n\nOnly ``is_active`` rows are offered. The table is seeded with the full ISO 4217 list\n(~170 rows); ``is_active`` narrows that to what this deployment actually operates in.\nNo preselect concern here -- this is the new-entity wizard, so there is no existing\nvalue to preserve (unlike the settings dropdowns, which keep the entity's current row\nwhatever its flag says).",
+        "operationId": "onboarding_api_reference_currencies",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Currencies",
+        "tags": [
+          "Reference"
+        ]
+      }
+    },
+    "/api/onboarding/entity/{entity_id}": {
+      "put": {
+        "description": "Edit an in-progress company in place. Answers 200 with ``{entity_id, name}``.\n\nTakes a raw ``dict`` rather than a Schema on purpose: this endpoint must distinguish an\nABSENT key from an empty one, and a pydantic Schema with defaults cannot -- an omitted\n``contact_phone`` and a ``contact_phone`` of ``\"\"`` both arrive as ``\"\"``. The presence\ncheck is the contract here, so the payload stays untyped and the reads below are explicit\nabout which keys they looked for.\n\n``Body(...)`` is required with an untyped dict: ninja infers a Schema-typed argument as\nthe body but an untyped one as a QUERY parameter, so without it every PUT answered 400\n\"payload: Field required\".",
+        "operationId": "onboarding_api_entity_update_entity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "entity_id",
+            "required": true,
+            "schema": {
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Update Entity",
+        "tags": [
+          "Entity"
+        ]
+      }
+    },
+    "/api/onboarding/finalize": {
+      "post": {
+        "description": "Body ``{entity_id}`` -> ``{\"status\": \"success\", \"trial_end\": iso8601 | null}``.\n\nCalled on ARRIVAL at the All Set step. Two halves, both idempotent:\n\n1. A company still ``onboarding`` goes live: ``connected`` when a Xero org is linked,\n   else ``disconnected`` (``entity_status`` has no ``active``). Already live -> untouched.\n2. ``POST /api/onboarding/trials/start`` on the subscription API starts the card-free\n   trials for the modules the wizard enabled and reads ``trial_end`` back from the rows.\n   Called on every finalize, not only the first: a retry after a failed start must reach\n   it, and modules that already hold a trial are skipped there.\n\nA failed trial start FAILS finalize with the subscription API's own status and sentence.\nThe company stays live (half 1 is not undone) and Try again redoes half 2.\n\nBefore either half: a company whose chosen modules are not set up (``setup_gaps``) is\nrefused with 409 ``{\"error\", \"missing\": [{\"step\", \"message\"}]}`` and stays ``onboarding``\n- going live half set up only moves the failure to its first publish.",
+        "operationId": "onboarding_api_billing_post_finalize",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Finalize",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/onboarding/invite": {
+      "get": {
+        "description": "Pending invitations for the entity.\n\nMembership is checked first (404/403 on the entity), then USER_VIEW_ALL inside the\nservice -- so a member without the permission gets 403 \"Access denied\" rather than the\nentity-level message. Both are Flask's.",
+        "operationId": "onboarding_api_invites_get_invites",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get Invites",
+        "tags": [
+          "Invites"
+        ]
+      },
+      "post": {
+        "description": "Create and email an invitation. PROXIED -- see the module header.\n\nForwarded whole rather than re-validated here. Re-checking the role or the email\nlocally would be a second copy of rules Flask applies anyway, and the two copies would\nbe free to disagree about who may invite whom.",
+        "operationId": "onboarding_api_invites_post_invite",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Invite",
+        "tags": [
+          "Invites"
+        ]
+      }
+    },
+    "/api/onboarding/invite/cancel": {
+      "post": {
+        "description": "Cancel a pending invitation.\n\nTakes only ``invitation_id``: the entity is read off the invitation, because there is no\nentity in this request to check membership against. The permission and role-rank checks\ninside the service are therefore the ONLY gate here -- there is no entity_for_member call\nabove them, and that is deliberate rather than an omission.",
+        "operationId": "onboarding_api_invites_post_invite_cancel",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelInviteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Invite Cancel",
+        "tags": [
+          "Invites"
+        ]
+      }
+    },
+    "/api/onboarding/invite/resend": {
+      "post": {
+        "description": "Body ``{invitation_id}``. PROXIED, like sending: Flask sends the email (its template,\nits accept link) and enforces the same gates as cancel plus the resend cooldown, whose\n429 ``{\"error\", \"retry_after\"}`` comes back as itself.",
+        "operationId": "onboarding_api_invites_post_invite_resend",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Invite Resend",
+        "tags": [
+          "Invites"
+        ]
+      }
+    },
+    "/api/onboarding/me/contact": {
+      "post": {
+        "description": "accounts-api's ``POST /api/me/contact`` -- the \"Talk to Minty\" chat's message. Since\n``@minty/shared`` v0.49 a multipart form (the answers, a ``files`` part per attachment; user,\n2026-12-04), passed on as a form with each file's name, content and type; a JSON body as\nbefore. accounts-api takes the sender from the token, validates the answers and the files,\nmails them, and answers 403/422/429/502 with the sentence to show.",
+        "operationId": "onboarding_api_me_post_my_contact",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post My Contact",
+        "tags": [
+          "Me"
+        ]
+      }
+    },
+    "/api/onboarding/me/profile": {
+      "get": {
+        "description": "Flask's ``GET /api/me/profile``; ``?entity=`` names the company it was opened from.",
+        "operationId": "onboarding_api_me_get_my_profile",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get My Profile",
+        "tags": [
+          "Me"
+        ]
+      },
+      "patch": {
+        "description": "Flask's ``PATCH /api/me/profile`` -- ``{first_name?, last_name?, email?}``, saved on the\ncaller's own row; Flask validates and answers 400/422 with the sentence to show.",
+        "operationId": "onboarding_api_me_patch_my_profile",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Patch My Profile",
+        "tags": [
+          "Me"
+        ]
+      }
+    },
+    "/api/onboarding/me/subscriptions": {
+      "get": {
+        "description": "The subscription API's ``GET /api/me/subscriptions`` (the sheet's Subscriptions\nOverview); paging is passed through for it to validate.",
+        "operationId": "onboarding_api_me_get_my_subscriptions",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Page",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "per_page",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Per Page",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get My Subscriptions",
+        "tags": [
+          "Me"
+        ]
+      }
+    },
+    "/api/onboarding/modules": {
+      "post": {
+        "operationId": "onboarding_api_modules_post_modules",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Modules",
+        "tags": [
+          "Modules"
+        ]
+      }
+    },
+    "/api/onboarding/opening-balance": {
+      "post": {
+        "description": "Save the opening balance and start date on the company's petty-cash settings.\n\nThe first report opens at this amount -- cash that was already in the drawer, not money\nadded to it. See services/opening_balance.py.",
+        "operationId": "onboarding_api_pettycash_post_opening_balance",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpeningBalanceIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Opening Balance",
+        "tags": [
+          "Petty cash"
+        ]
+      }
+    },
+    "/api/onboarding/opening-balance/skip": {
+      "post": {
+        "description": "\"Skip for now\" (the user, 2026-11-26): the balance stays not set - the first petty cash\nreport asks for it - and the wizard resumes past step 5. See services/opening_balance.py.",
+        "operationId": "onboarding_api_pettycash_post_opening_balance_skip",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Opening Balance Skip",
+        "tags": [
+          "Petty cash"
+        ]
+      }
+    },
+    "/api/onboarding/payment-method": {
+      "get": {
+        "description": "``{has_payment_method, has_billing_consent}`` for the entity.",
+        "operationId": "onboarding_api_billing_get_payment_method",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get Payment Method",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/onboarding/petty-cash-codes": {
+      "get": {
+        "description": "Petty Cash Settings' Account Code (Minty on its own, 2026-11-18): step 4's expense accounts and\nwhich appear when someone adds a petty cash expense.",
+        "operationId": "onboarding_api_pettycash_get_petty_cash_codes",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get Petty Cash Codes",
+        "tags": [
+          "Petty cash"
+        ]
+      },
+      "post": {
+        "operationId": "onboarding_api_pettycash_post_petty_cash_codes",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Petty Cash Codes",
+        "tags": [
+          "Petty cash"
+        ]
+      }
+    },
+    "/api/onboarding/plans": {
+      "get": {
+        "description": "Module price list for Step 2's subscription summary.\n\nRead from ``billing_plan``, not from Stripe -- see onboarding/services/plans.py for\nwhy the Flask docstring saying otherwise is stale.\n\nA failure here answers 503 and the wizard hides the summary rather than blocking\nmodule selection. That posture is ported deliberately: a customer must be able to\npick their modules even when the price panel cannot render, because the trial is\ncard-free and nothing is being charged at this step.",
+        "operationId": "onboarding_api_reference_plans",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Plans",
+        "tags": [
+          "Reference"
+        ]
+      }
+    },
+    "/api/onboarding/sales-methods": {
+      "get": {
+        "description": "Enabled Electronic/Delivery method names, grouped by type.",
+        "operationId": "onboarding_api_pettycash_get_sales_methods",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get Sales Methods",
+        "tags": [
+          "Petty cash"
+        ]
+      },
+      "post": {
+        "description": "Reconcile the entity's methods to the submitted name lists.\n\nReconciliation, not replacement: absent names are soft-disabled rather than deleted, and\nmatched names keep their catalog link across a rename. See services/sales_methods.py.",
+        "operationId": "onboarding_api_pettycash_post_sales_methods",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesMethodsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Sales Methods",
+        "tags": [
+          "Petty cash"
+        ]
+      }
+    },
+    "/api/onboarding/saved-step": {
+      "post": {
+        "description": "Persist the wizard's \"Save and Exit\" step on the entity.\n\nStored VERBATIM as the frontend step id (1-9). No remap onto the backend's derived\nordering -- see the module header for why those are different numbers.",
+        "operationId": "onboarding_api_state_post_saved_step",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavedStepIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Saved Step",
+        "tags": [
+          "Wizard state"
+        ]
+      }
+    },
+    "/api/onboarding/server-time": {
+      "get": {
+        "description": "Server-authoritative \"today\", so the date picker caps at the user's midnight.\n\nThe wizard's date fields must not allow a future date, and \"future\" has to mean\nfuture where the USER is -- a browser in another timezone would otherwise disagree\nwith the server about what day it is and let a tomorrow through.\n\nAsia/Hong_Kong, matching Minty's hardcoded tz (models/db.py, bootstrap.py). This is\nthe one display-timezone decision in the service; storage stays UTC.",
+        "operationId": "onboarding_api_reference_server_time",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Server Time",
+        "tags": [
+          "Reference"
+        ]
+      }
+    },
+    "/api/onboarding/state": {
+      "get": {
+        "description": "The full resume picture for ``entity_id``.\n\n403 unless the caller is a member of the entity, 404 if it does not exist, 400 if no\nentity_id was given -- checked in that order, so 403-vs-404 cannot be used to probe\nwhich entity ids are real.\n\nThe response is Flask's, key for key. A ``steps`` key was briefly added here and then\nwithdrawn -- see services/steps.py for why the two orderings are not duplicates.",
+        "operationId": "onboarding_api_state_get_state",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "entity_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Entity Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Get State",
+        "tags": [
+          "Wizard state"
+        ]
+      }
+    },
+    "/api/onboarding/xero/disconnect": {
+      "post": {
+        "description": "Revokes the Xero connection at Xero and clears the local token state.",
+        "operationId": "onboarding_api_billing_post_xero_disconnect",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Xero Disconnect",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/onboarding/xero/release": {
+      "post": {
+        "description": "Frees the Xero organisation held by ANOTHER company, so this one can connect it.\n\nThe wizard's half of the move offered when a connect is refused (\"one organisation, one\ncompany\"). ``entity_id`` in the body is the company being FREED, never the one being\nonboarded; Flask authorizes it on that company and leaves it ``disconnected``. Proxied for\nthe same reason as ``xero/disconnect``: Flask owns the Xero token.",
+        "operationId": "onboarding_api_billing_post_xero_release",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Xero Release",
+        "tags": [
+          "Billing"
+        ]
+      }
+    }
+  },
+  "servers": []
+}
