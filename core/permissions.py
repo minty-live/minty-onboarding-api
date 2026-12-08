@@ -26,7 +26,12 @@ reading 403 against 404.
 from minty_db.models import Entity, User, UserEntity
 from minty_shared import logctx
 
-from core.exceptions import AccessDeniedError, NotFoundError, OnboardingValidationError, SetupOwnerOnlyError
+from core.exceptions import (
+    AccessDeniedError,
+    NotFoundError,
+    OnboardingValidationError,
+    SetupOwnerOnlyError,
+)
 from core.policy import is_superuser
 
 SETUP_OWNER_ONLY = "This company is still being set up by the person who started it."
