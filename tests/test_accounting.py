@@ -1005,6 +1005,9 @@ def test_a_cashier_may_look_but_not_add(client, minty):
         approved=True,
     )
     UserEntity.objects.create(user_id=cashier.id, entity_id=minty.id, role="cashier", approved=True)
+    # Past onboarding (Settings' accounts): while it is still onboarding only its creator gets in at
+    # all (owner, 2026-12-08; tests/test_state.py), so the role rule is pinned on a live company.
+    Entity.objects.filter(id=minty.id).update(status="connected")
     headers = {"HTTP_AUTHORIZATION": f"Bearer {make_token(cashier.id)}"}
     assert client.get(BASE, {"entity_id": str(minty.id)}, **headers).status_code == 200
     resp = post(

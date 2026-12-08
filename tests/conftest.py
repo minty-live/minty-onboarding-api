@@ -267,6 +267,7 @@ def entity(db, user, countries):
         country_code="HK",
         status="onboarding",
         onboarding_saved_step=None,
+        subscriber_user_id=user.id,  # the creator holds it from creation (owner, 2026-11-13)
     )
     UserEntity.objects.create(user_id=user.id, entity_id=e.id, role="super_admin", approved=True)
     return e

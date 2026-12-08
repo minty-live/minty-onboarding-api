@@ -221,6 +221,13 @@ GET, `payment-methods/setup-intent`, `payment-methods/confirm`, `payment-methods
 `accounts` GET/POST, `authorize` — Stripe customers, SetupIntents, cards, consent; every card
 is confirmed in-app onto a billing account; the hosted-Checkout `payment-method/setup` and
 `/complete` proxies were removed 2026-10-01) go to `SUBSCRIPTION_API_URL` on the same paths.
+**The two card steps name the company (2026-12-08):** `setup-intent` and `confirm` take
+`entity_id`. Before anything goes on to Stripe, this service checks it through `entity_for_member`
+and refuses anyone but its subscriber: 403 "Only this company's subscriber can confirm its
+billing.", the same sentence `authorize` gives. `entity_id` is taken out of the body before it is
+forwarded. The subscription API's routes stay person-scoped, as the payer portal uses them
+(`tests/test_billing_gate.py`). This closes the 2026-12-08 gap where an invitee had a card stored
+before `authorize` refused them.
 `core/subscription_client.py` is the only module that calls that service; it reuses
 `minty_client`'s transport (`base=`): the caller's bearer forwarded verbatim, the same timeout,
 the same 502/504 answers.

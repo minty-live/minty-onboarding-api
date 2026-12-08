@@ -262,7 +262,8 @@ def test_two_companies_share_mintys_row_but_never_each_others_own(client, auth, 
     """Minty's row is everyone's; each company's on/off is its own. A name a company typed is its
     own, so another company typing it gets its own row."""
     other = Entity.objects.create(
-        id=str(uuid.uuid4()), name="Other Co", country_code="HK", status="onboarding"
+        id=str(uuid.uuid4()), name="Other Co", country_code="HK", status="onboarding",
+        subscriber_user_id=user.id,
     )
     UserEntity.objects.create(
         user_id=user.id, entity_id=other.id, role="super_admin", approved=True

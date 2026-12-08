@@ -912,7 +912,7 @@
     },
     "/api/onboarding/billing/payment-methods/confirm": {
       "post": {
-        "description": "Adopts a confirmed card: creates the Stripe customer and opens the billing account.",
+        "description": "Body ``{entity_id, setup_intent, ...}``. Adopts a confirmed card: creates the Stripe\ncustomer and opens the billing account.",
         "operationId": "onboarding_api_billing_post_confirm_payment_method",
         "parameters": [],
         "requestBody": {
@@ -980,7 +980,7 @@
     },
     "/api/onboarding/billing/payment-methods/setup-intent": {
       "post": {
-        "description": "Returns a Stripe SetupIntent AND the publishable key.\n\nThe key comes from the subscription API rather than from a wizard build-time env var on\npurpose: one service owns the Stripe account, so the browser cannot end up talking to a\ndifferent account than the backend does.",
+        "description": "Body ``{entity_id}``. Returns a Stripe SetupIntent AND the publishable key.\n\nThe key comes from the subscription API rather than from a wizard build-time env var on\npurpose: one service owns the Stripe account, so the browser cannot end up talking to a\ndifferent account than the backend does.",
         "operationId": "onboarding_api_billing_post_setup_intent",
         "parameters": [],
         "requestBody": {

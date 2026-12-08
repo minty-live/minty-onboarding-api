@@ -41,6 +41,14 @@ class AccessDeniedError(Exception):
     """Caller is authenticated but not a member of the entity they named. 403."""
 
 
+class SetupOwnerOnlyError(AccessDeniedError):
+    """A member, but the company is still onboarding and only the person who started it (its
+    subscriber) or a superuser may set it up (owner, 2026-12-08). 403 with
+    ``"code": "setup_owner_only"``, so the wizard sends them to the company list."""
+
+    code = "setup_owner_only"
+
+
 class NotFoundError(Exception):
     """The named entity does not exist. 404."""
 
@@ -177,7 +185,10 @@ def register_exception_handlers(api):
     @api.exception_handler(AccessDeniedError)
     def on_access_denied(request, exc):
         logger.warning("Access denied: %s", str(exc))
-        return api.create_response(request, {"error": str(exc)}, status=403)
+        body = {"error": str(exc)}
+        if isinstance(exc, SetupOwnerOnlyError):
+            body["code"] = exc.code
+        return api.create_response(request, body, status=403)
 
     @api.exception_handler(ConflictError)
     def on_conflict(request, exc):

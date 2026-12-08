@@ -72,6 +72,43 @@ def test_non_member_is_403(client, other_user, entity):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("role", ["admin", "accountant", "shop_manager", "cashier"])
+@pytest.mark.parametrize("approved", [True, False])
+def test_an_invited_member_cannot_open_the_setup_only_its_creator_can(client, other_user, entity, role, approved):
+    """Owner, 2026-12-08: the person who started onboarding is the only one who finishes it. A
+    member it invited - any role, approved or not - is refused the wizard with a code the wizard
+    reads to send them to the company list; nothing is saved."""
+    UserEntity.objects.create(user_id=other_user.id, entity_id=entity.id, role=role, approved=approved)
+    auth = {"HTTP_AUTHORIZATION": f"Bearer {make_token(other_user.id)}"}
+    for resp in (client.get(STATE, {"entity_id": entity.id}, **auth),
+                 client.post(SAVED_STEP, {"entity_id": str(entity.id), "saved_step": 3},
+                             content_type="application/json", **auth)):
+        assert resp.status_code == 403, resp.content
+        assert resp.json() == {"error": "This company is still being set up by the person who started it.",
+                               "code": "setup_owner_only"}
+    assert Entity.objects.get(id=entity.id).onboarding_saved_step is None
+
+
+@pytest.mark.django_db
+def test_a_superuser_member_may_open_anyones_setup(client, other_user, entity, modules):
+    from minty_db.models import User
+
+    UserEntity.objects.create(user_id=other_user.id, entity_id=entity.id, role="cashier", approved=True)
+    User.objects.filter(id=other_user.id).update(system_role="superadmin")
+    resp = client.get(STATE, {"entity_id": entity.id}, HTTP_AUTHORIZATION=f"Bearer {make_token(other_user.id)}")
+    assert resp.status_code == 200, resp.content
+
+
+@pytest.mark.django_db
+def test_a_live_company_is_not_guarded_by_its_creator(client, other_user, entity, modules):
+    """The rule is for setup only: once the company is past onboarding any member passes the door."""
+    UserEntity.objects.create(user_id=other_user.id, entity_id=entity.id, role="admin", approved=True)
+    Entity.objects.filter(id=entity.id).update(status="connected")
+    resp = client.get(STATE, {"entity_id": entity.id}, HTTP_AUTHORIZATION=f"Bearer {make_token(other_user.id)}")
+    assert resp.status_code == 200, resp.content
+
+
+@pytest.mark.django_db
 def test_unknown_entity_is_404_only_for_a_member(client, auth, user):
     """404 is reachable only once membership is established.
 

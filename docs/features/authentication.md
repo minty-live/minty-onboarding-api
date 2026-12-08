@@ -28,7 +28,12 @@ reference ones (`server-time`, `currencies`, `countries`). `OnboardingBearerAuth
   door**, unlike minty-payment-request-api: the first authenticated call, `POST /create`, exists to
   create the company the caller will then hold a role on. Every endpoint that names an
   entity checks membership itself — `core/permissions.entity_for_member(user_id,
-  entity_id)` (a `user_entity` row, else 403 with Flask's wording). An **archived** company
+  entity_id)` (a `user_entity` row, else 403 with Flask's wording). **While the company is still
+  onboarding, only the person who started it may set it up (owner, 2026-12-08):** its subscriber
+  (`entities.subscriber_user_id`, the creator from creation) or a superuser member. Any other member,
+  any role, approved or not, is 403 `{"error": "This company is still being set up by the person who
+  started it.", "code": "setup_owner_only"}` (`SetupOwnerOnlyError`), and the wizard sends them to the
+  company list. A company past onboarding is not guarded (`tests/test_state.py`). An **archived** company
   (`entities.archived_at`, minty-db v0.5; owner, 2026-11-10) gets the same 403 and sentence, superusers
   included, so nothing says it exists; and `find_resumable_entity` never resumes one
   (`tests/test_archived.py`).

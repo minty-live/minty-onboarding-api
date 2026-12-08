@@ -31,7 +31,7 @@ from minty_db.models import EntityFunctionMap, EntityPettycashSettings
 from ninja import Body, Router, Status
 
 from core import minty_client, subscription_client
-from core.exceptions import UpstreamError
+from core.exceptions import AccessDeniedError, UpstreamError
 from core.permissions import entity_for_member, require_entity_id
 from onboarding.services import accounting
 from onboarding.services import state as state_service
@@ -67,24 +67,40 @@ def get_billing_payment_methods(request):
     )
 
 
+def _subscriber_only(request, payload: dict) -> dict:
+    """The wizard's card steps name the company (``entity_id``) and only its subscriber may take
+    them - checked HERE, before any Stripe call (known gap 2026-12-08: an invited member reached
+    the card step, had a card stored and a billing account opened, and only ``/billing/authorize``
+    refused them). The rest of the body goes on to the subscription API unchanged; it acts on the
+    person's own card shelf and takes no company."""
+    payload = dict(payload or {})
+    entity = entity_for_member(request.auth_user_id, payload.pop("entity_id", None))
+    if str(entity.subscriber_user_id or "") != str(request.auth_user_id):
+        raise AccessDeniedError("Only this company's subscriber can confirm its billing.")
+    return payload
+
+
 @billing_router.post("/billing/payment-methods/setup-intent")
 def post_setup_intent(request, payload: dict = Body(default={})):
-    """Returns a Stripe SetupIntent AND the publishable key.
+    """Body ``{entity_id}``. Returns a Stripe SetupIntent AND the publishable key.
 
     The key comes from the subscription API rather than from a wizard build-time env var on
     purpose: one service owns the Stripe account, so the browser cannot end up talking to a
     different account than the backend does.
     """
     return subscription_client.proxy(
-        request, "/api/onboarding/billing/payment-methods/setup-intent", json=payload
+        request, "/api/onboarding/billing/payment-methods/setup-intent",
+        json=_subscriber_only(request, payload),
     )
 
 
 @billing_router.post("/billing/payment-methods/confirm")
 def post_confirm_payment_method(request, payload: dict = Body(default={})):
-    """Adopts a confirmed card: creates the Stripe customer and opens the billing account."""
+    """Body ``{entity_id, setup_intent, ...}``. Adopts a confirmed card: creates the Stripe
+    customer and opens the billing account."""
     return subscription_client.proxy(
-        request, "/api/onboarding/billing/payment-methods/confirm", json=payload
+        request, "/api/onboarding/billing/payment-methods/confirm",
+        json=_subscriber_only(request, payload),
     )
 
 
