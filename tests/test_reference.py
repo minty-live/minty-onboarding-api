@@ -113,6 +113,20 @@ def test_countries_carry_their_dial_code(client, countries):
     assert by_code == {"HK": "+852", "AU": "+61", "AF": ""}
 
 
+@pytest.mark.django_db
+def test_dial_codes_cover_every_country_offered_or_not(client, countries):
+    """The Phone Number picker's list (the user, 2026-12-09): a phone number is not where the
+    business is, so a country Minty is not offered in keeps its dial code. Rows without one
+    are left out; the order is the Country list's."""
+    rows = client.get("/api/onboarding/dial-codes").json()["dial_codes"]
+    assert rows == [
+        {"country_code": "HK", "country_name_en": "Hong Kong", "phone_code": "+852"},
+        {"country_code": "AU", "country_name_en": "Australia", "phone_code": "+61"},
+        {"country_code": "GB", "country_name_en": "United Kingdom", "phone_code": "+44"},
+    ]
+    assert "GB" not in [c["country_code"] for c in client.get(COUNTRIES).json()["countries"]]
+
+
 # ---------------------------------------------------------------------------
 # The price catalog
 # ---------------------------------------------------------------------------

@@ -121,10 +121,20 @@ def _first(*values) -> str:
     return ""
 
 
-def _resolved_country(raw: str) -> str:
+#: The user, 2026-12-09: not offered where GDPR or a GDPR-like law applies - those country_info
+#: rows are inactive (minty-db patches/2026-12-09_country_availability.sql). accounts-api says the same.
+COUNTRY_UNAVAILABLE = "Minty isn't available in that country yet."
+
+
+def _resolved_country(raw: str, current: str | None = None) -> str:
+    """The country's code; a 400 for one unknown, or one Minty is not offered in - unless it is
+    the entity's ``current`` country, sent back unchanged."""
     code = resolve.country_code(raw)
     if raw and not code:
         raise OnboardingValidationError(f"Unknown country: {raw}")
+    if code and code != current and not CountryInfo.objects.filter(country_code=code, is_active=True).exists():
+        logger.info("onboarding: country %s refused, not offered", code)
+        raise OnboardingValidationError(COUNTRY_UNAVAILABLE)
     return code
 
 
@@ -237,7 +247,7 @@ def update_entity(request, entity_id: str, payload: dict = Body(default={})):
     raw_country = _first(
         payload.get("country_id"), payload.get("country"), payload.get("country_code")
     )
-    country = _resolved_country(raw_country)
+    country = _resolved_country(raw_country, current=entity.country_code)
     if country:
         entity.country_code = country
         changed.append("country_code")

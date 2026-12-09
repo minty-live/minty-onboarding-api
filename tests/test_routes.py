@@ -28,6 +28,7 @@ PORTED = {
     "GET /server-time",
     "GET /currencies",
     "GET /countries",
+    "GET /dial-codes",
     "GET /plans",
     # Group B -- wizard state
     "GET /state",
@@ -225,8 +226,10 @@ def test_the_whole_flask_surface_is_answered():
     on 2026-11-18: ``GET``/``POST /petty-cash-codes``, Petty Cash Settings' Account Code. 35 -> 36
     on 2026-11-20: ``PUT /accounting/accounts``, 4.4's Save & Next (the whole held list at once).
     36 -> 37 on 2026-11-26: ``POST /opening-balance/skip``, step 5's "Skip for now" (the user).
+    37 -> 38 on 2026-12-09: ``GET /dial-codes``, every country's dial code for the phone picker,
+    while ``/countries`` lists only the countries Minty is offered in (the user).
     """
-    assert len(PORTED) == 37
+    assert len(PORTED) == 38
     assert len(PROXIED) == 17
-    assert len(EXPECTED) == 54
+    assert len(EXPECTED) == 55
     assert set(_operations()) == EXPECTED

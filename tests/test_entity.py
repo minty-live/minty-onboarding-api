@@ -386,6 +386,32 @@ def test_country_resolves_from_code_alpha3_or_name(
     assert Entity.objects.get(id=entity_id).country_code == "HK"
 
 
+UNAVAILABLE = "Minty isn't available in that country yet."
+
+
+@pytest.mark.django_db
+def test_a_country_minty_is_not_offered_in_is_refused_on_create(client, auth, countries, currencies, modules):
+    """The user, 2026-12-09: not where GDPR or a GDPR-like law applies (country_info.is_active)."""
+    resp = post_create(client, auth, entity_name="Euro Co", country_id="GB", currency_id="HKD")
+    assert (resp.status_code, resp.json()) == (400, {"error": UNAVAILABLE})
+    assert not Entity.objects.filter(name="Euro Co").exists()
+
+
+@pytest.mark.django_db
+def test_a_country_minty_is_not_offered_in_is_refused_on_update(client, auth, entity, countries, modules):
+    resp = put_entity(client, auth, entity.id, country_id="GB")
+    assert (resp.status_code, resp.json()) == (400, {"error": UNAVAILABLE})
+    entity.refresh_from_db()
+    assert entity.country_code == "HK"
+
+
+@pytest.mark.django_db
+def test_an_entity_already_in_such_a_country_may_resend_it(client, auth, entity, countries, modules):
+    entity.country_code = "GB"
+    entity.save(update_fields=["country_code"])
+    assert put_entity(client, auth, entity.id, country_id="GB", contact_phone="").status_code == 200
+
+
 @pytest.mark.django_db
 def test_an_unresolvable_country_is_a_400_not_a_null(client, auth, countries, modules):
     """Flask's note: skipping the assignment left country_code NULL while the currency

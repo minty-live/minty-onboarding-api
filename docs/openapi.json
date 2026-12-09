@@ -1081,7 +1081,7 @@
     },
     "/api/onboarding/countries": {
       "get": {
-        "description": "Country registry for the Step 1 dropdown.\n\n``country_info``'s PK is the ISO alpha-2 code, so ``country_id`` carries that code\ntoo. The duplicate key is kept because the wizard's submit-the-id contract needs no\nchange -- create and update both resolve codes.\n\nOrdered by ``display_order`` then name, so common countries can be floated above the\nalphabetical tail by setting a value below the 999 default. Ties fall back to\nalphabetical, which is what every row does while the default stands.\n\n``phone_code`` (``\"+852\"``) feeds the Phone Number picker; it is ``\"\"`` for a row without\none, and such a country is simply not offered there. ``currency_id`` is the country's own\ncurrency (or null): picking the country preselects it.",
+        "description": "Country registry for the Step 1 dropdown.\n\n``country_info``'s PK is the ISO alpha-2 code, so ``country_id`` carries that code\ntoo. The duplicate key is kept because the wizard's submit-the-id contract needs no\nchange -- create and update both resolve codes.\n\nOrdered by ``display_order`` then name, so common countries can be floated above the\nalphabetical tail by setting a value below the 999 default. Ties fall back to\nalphabetical, which is what every row does while the default stands.\n\nOnly ACTIVE countries: where Minty is offered (the user, 2026-12-09: not where GDPR or a\nGDPR-like law applies). ``phone_code`` (``\"+852\"``, ``\"\"`` for a row without one) is kept for\nolder wizards; the Phone Number picker reads ``/dial-codes``, every country's. ``currency_id``\nis the country's own currency (or null): picking the country preselects it.",
         "operationId": "onboarding_api_reference_countries",
         "parameters": [],
         "responses": {
@@ -1146,6 +1146,22 @@
           }
         },
         "summary": "Currencies",
+        "tags": [
+          "Reference"
+        ]
+      }
+    },
+    "/api/onboarding/dial-codes": {
+      "get": {
+        "description": "Every country's dial code, for Step 1's Phone Number picker - countries Minty is not\noffered in included (the user, 2026-12-09): a phone number is not where the business is, so\nonly the Country list (``/countries``) drops them. Rows without a code are left out; the\norder is ``/countries``'s.",
+        "operationId": "onboarding_api_reference_dial_codes",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Dial Codes",
         "tags": [
           "Reference"
         ]

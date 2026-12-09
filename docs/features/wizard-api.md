@@ -16,6 +16,11 @@ defaults to never comes from the browser's clock. `GET /currencies`, `GET /count
 the registries Step 1 needs (`currency_info`, `country_info`), read from the database. Each
 currency carries `decimal_places` (Step 5 types the opening balance in it; JPY is 0) and each
 country its own `currency_id` (or null), which Step 1 preselects when the country is picked.
+`GET /countries` lists only the ACTIVE countries, HK, SG, KR, AU, US first (`display_order` 1-5),
+then A-Z. **Not offered where GDPR or a GDPR-like law applies** (the user, 2026-12-09): the EU 27, Iceland, Liechtenstein, Norway, the EU's own-code territories (GF GP MQ RE YT MF AX), the UK, Gibraltar, Jersey, Guernsey, the Isle of Man and Switzerland - 43 `country_info` rows with `is_active` false (minty-db patch `2026-12-09_country_availability.sql`; the rehearsal's 03 check R20 and `pettycashv3_data_post_build.sql` keep it after a rebuild). `GET /dial-codes` (2026-12-09) is every country's dial code, active or not,
+for the phone picker: a phone number is not where the business is. Create and update refuse an
+inactive country with a 400 "Minty isn't available in that country yet." (`COUNTRY_UNAVAILABLE`);
+a company already in one may send its own country back.
 `GET /plans` — the module price list for Step 2's summary, **from `billing_plan`, not
 Stripe** (`services/plans.py`).
 
@@ -82,7 +87,7 @@ national digits and at most 15 in all. Stored as
 `+85291234567`. Any miss is a 400 `"Please check the phone number and its country code."`. A
 digits-only value (the pre-2026-10-12 shape) is refused. Stored rows are not rewritten: the
 wizard splits an old one under the company's Country when Step 1 opens. `GET /countries`
-carries `phone_code` ("+852", "" when the row has none).
+carries `phone_code` ("+852", "" when the row has none); the picker reads `GET /dial-codes`.
 The business email (`resolve.business_email`, `POST /create` and `PUT /entity/{id}`) is
 English only since 2026-10-01: `resolve.EMAIL_RE` = printable ASCII minus "@", one "@", a dot
 in the domain (still shallow: `a+b@sub.domain.museum` passes). A non-ASCII address is a 400
@@ -304,6 +309,11 @@ claims `entity_id` and `user_id`; anything else 401). The person's rights are ch
   hidden system rows and any the company has; `POST {template_id}` adds one as Minty's copy
   (`accounting._from_template`: its module and daily-closing defaults, as Auto Fill); a code
   already taken is refused (409), one no longer offered is 404.
+- **No bank account is made by hand** (the user, 2026-12-09): `chart.add_account` without
+  `template_id` refuses `type: "bank"`, and `edit_account` refuses turning another type into bank
+  (422, `fields.type` "Choose the account type to continue."); a bank account keeps its type, and
+  Minty's own bank accounts (`template_id`) are still added. The read's `types` keeps Bank (the list
+  groups by it).
 - **Live on Xero, no account is added, changed or deleted here** (the user, 2026-11-23): while
   `xero_connected`, `chart.add_account` / `edit_account` / `delete_account` and the wizard's
   `POST`/`PATCH`/`DELETE`/`PUT /accounting/accounts` answer 409 "This entity is connected to Xero,

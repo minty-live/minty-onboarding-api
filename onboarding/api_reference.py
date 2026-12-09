@@ -99,6 +99,26 @@ def currencies(request):
     }
 
 
+@public_router.get("/dial-codes")
+def dial_codes(request):
+    """Every country's dial code, for Step 1's Phone Number picker - countries Minty is not
+    offered in included (the user, 2026-12-09): a phone number is not where the business is, so
+    only the Country list (``/countries``) drops them. Rows without a code are left out; the
+    order is ``/countries``'s."""
+    rows = (
+        CountryInfo.objects.exclude(phone_code__isnull=True)
+        .exclude(phone_code="")
+        .order_by("display_order", "country_name_en")
+        .values_list("country_code", "country_name_en", "phone_code")
+    )
+    return {
+        "dial_codes": [
+            {"country_code": code, "country_name_en": name, "phone_code": phone_code.strip()}
+            for code, name, phone_code in rows
+        ]
+    }
+
+
 @public_router.get("/countries")
 def countries(request):
     """Country registry for the Step 1 dropdown.
@@ -111,9 +131,10 @@ def countries(request):
     alphabetical tail by setting a value below the 999 default. Ties fall back to
     alphabetical, which is what every row does while the default stands.
 
-    ``phone_code`` (``"+852"``) feeds the Phone Number picker; it is ``""`` for a row without
-    one, and such a country is simply not offered there. ``currency_id`` is the country's own
-    currency (or null): picking the country preselects it.
+    Only ACTIVE countries: where Minty is offered (the user, 2026-12-09: not where GDPR or a
+    GDPR-like law applies). ``phone_code`` (``"+852"``, ``""`` for a row without one) is kept for
+    older wizards; the Phone Number picker reads ``/dial-codes``, every country's. ``currency_id``
+    is the country's own currency (or null): picking the country preselects it.
     """
     rows = (
         CountryInfo.objects.filter(is_active=True)

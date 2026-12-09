@@ -177,6 +177,8 @@ def countries(db):
         ("AU", "AUS", "Australia", True, 999, "+61"),
         ("AF", "AFG", "Afghanistan", True, 999, None),
         ("XX", "XXX", "Nowhere", False, 999, None),
+        # Not offered (the user, 2026-12-09: no GDPR countries), but its dial code still is.
+        ("GB", "GBR", "United Kingdom", False, 999, "+44"),
     ):
         CountryInfo.objects.update_or_create(
             country_code=code,
