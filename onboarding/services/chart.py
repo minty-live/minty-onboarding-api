@@ -64,10 +64,10 @@ from onboarding.services.xero_lists import xero_connected
 
 logger = logging.getLogger("minty-onboarding")
 
-DENIED = {"error": "You don't have permission to change this company's accounts and contacts."}
-NOT_FOUND = {"error": "That company isn't here any more. Reload the page and try again."}
-ACCOUNT_GONE = {"error": "That account isn't in this company. Reload the list and try again."}
-CONTACT_GONE = {"error": "That contact isn't in this company. Reload the list and try again."}
+DENIED = {"error": "You don't have permission to change this entity's accounts and contacts."}
+NOT_FOUND = {"error": "That entity isn't here any more. Reload the page and try again."}
+ACCOUNT_GONE = {"error": "That account isn't in this entity. Reload the list and try again."}
+CONTACT_GONE = {"error": "That contact isn't in this entity. Reload the list and try again."}
 RECONNECT = {
     "error": "Xero needs to be connected again. Reconnect it in Settings, under Integration, then try again."
 }

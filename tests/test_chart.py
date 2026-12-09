@@ -92,7 +92,7 @@ def disconnected(entity):
 
 
 #: The user's rule (2026-11-23): while live on Xero, no account is added, changed or deleted in Minty.
-ACCOUNTS_IN_XERO = ("This company is connected to Xero, so accounts are added and changed in Xero. "
+ACCOUNTS_IN_XERO = ("This entity is connected to Xero, so accounts are added and changed in Xero. "
                     "Make the change there, and Minty follows.")
 
 

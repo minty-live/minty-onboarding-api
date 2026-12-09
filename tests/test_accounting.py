@@ -176,7 +176,7 @@ def test_xero_is_refused_once_a_report_uses_minty_s_accounts(client, auth, minty
 
     assert resp.status_code == 409
     assert resp.json()["error"] == (
-        "This company's reports or bills already use its accounts in Minty, so it keeps using Minty "
+        "This entity's reports or bills already use its accounts in Minty, so it keeps using Minty "
         "on its own for now. Connect Xero from Settings once setup is finished."
     )
     assert AccountInfo.objects.filter(id=rent["id"]).exists()
@@ -572,7 +572,7 @@ def test_a_company_live_on_xero_adds_changes_and_deletes_no_account_here(client,
     """The user's rule (2026-11-23): while live on Xero, accounts are added and changed in Xero only."""
     own = _add(client, auth, minty, code="405", name="Rent", type="expense").json()["account"]
     Entity.objects.filter(id=minty.id).update(xero_org_id="ORG-1", status="connected")
-    said = {"error": ("This company is connected to Xero, so accounts are added and changed in Xero. "
+    said = {"error": ("This entity is connected to Xero, so accounts are added and changed in Xero. "
                       "Make the change there, and Minty follows.")}
     body = {"entity_id": str(minty.id), "code": "406", "name": "Fuel", "type": "expense"}
     answers = [
@@ -857,7 +857,7 @@ def test_another_companys_account_or_a_bad_body_saves_nothing(
         },
     )
     assert resp.status_code == 404
-    assert resp.json()["error"] == "That account isn't in this company. Reload the list and try again."
+    assert resp.json()["error"] == "That account isn't in this entity. Reload the list and try again."
     assert AccountInfo.objects.get(id=theirs.id).name == "Rent"
     assert _expense_state(minty) == before
     for bad in ({"accounts": "all"}, {"template_ids": None}, {"kind": "assets"}):

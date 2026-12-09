@@ -549,7 +549,7 @@ def test_create_without_a_country_is_a_400_and_creates_nothing(
     before the company exists, like every other Step 1 refusal."""
     resp = post_create(client, auth, entity_name="Countryless Co", currency_id="HKD")
     assert resp.status_code == 400
-    assert resp.json() == {"error": "Choose the company's country."}
+    assert resp.json() == {"error": "Choose the entity's country."}
     assert not Entity.objects.filter(name="Countryless Co").exists()
 
 
@@ -559,7 +559,7 @@ def test_create_with_neither_country_nor_currency_is_a_400(
 ):
     resp = post_create(client, auth, entity_name="Bare Co")
     assert resp.status_code == 400
-    assert resp.json() == {"error": "Choose the company's country."}
+    assert resp.json() == {"error": "Choose the entity's country."}
     assert not Entity.objects.filter(name="Bare Co").exists()
 
 
@@ -568,7 +568,7 @@ def test_create_with_no_currency_to_derive_is_a_400(client, auth, countries, cur
     """The fixture's HK has no registry currency, so nothing can be derived."""
     resp = post_create(client, auth, entity_name="No Currency Co", country_id="HK")
     assert resp.status_code == 400
-    assert resp.json() == {"error": "Choose the company's currency."}
+    assert resp.json() == {"error": "Choose the entity's currency."}
     assert not Entity.objects.filter(name="No Currency Co").exists()
 
 
@@ -703,7 +703,7 @@ def test_create_does_not_set_currency_format(client, auth, countries, currencies
 # organisation's currency, and the connect checked the two match.
 # ---------------------------------------------------------------------------
 LOCKED = (
-    "This company is connected to Xero, so its currency stays the same as Xero's. "
+    "This entity is connected to Xero, so its currency stays the same as Xero's. "
     "To change it, disconnect Xero first."
 )
 

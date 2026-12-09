@@ -60,12 +60,12 @@ def test_profile_read_without_an_entity_sends_no_entity(client, auth, monkeypatc
 
 
 def test_profile_read_relays_flasks_refusal(client, auth, monkeypatch):
-    _install(monkeypatch, 403, {"error": "You don't have access to that company."})
+    _install(monkeypatch, 403, {"error": "You don't have access to that entity."})
 
     resp = client.get(PROFILE, {"entity": "e-2"}, **auth)
 
     assert resp.status_code == 403
-    assert resp.json() == {"error": "You don't have access to that company."}
+    assert resp.json() == {"error": "You don't have access to that entity."}
 
 
 # --- PATCH /me/profile -> Flask PATCH /api/me/profile -----------------------------------

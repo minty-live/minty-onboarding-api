@@ -175,10 +175,10 @@ def test_the_house_sentence_is_cause_neutral():
 
 
 def test_proxy_returns_a_json_response_with_flasks_status(rec):
-    rec(FakeResponse(409, {"error": "That Xero org is connected to another company."}))
+    rec(FakeResponse(409, {"error": "That Xero org is connected to another entity."}))
     resp = minty_client.proxy(Req(), "/x")
     assert resp.status_code == 409
-    assert json.loads(resp.content) == {"error": "That Xero org is connected to another company."}
+    assert json.loads(resp.content) == {"error": "That Xero org is connected to another entity."}
 
 
 def test_proxy_relays_a_list_body(rec):

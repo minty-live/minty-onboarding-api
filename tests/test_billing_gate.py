@@ -70,7 +70,7 @@ def test_a_live_companys_non_subscriber_never_reaches_stripe_either(client, enti
     Entity.objects.filter(id=entity.id).update(status="connected")
     person = invitee(entity, role="admin")
     resp = post(client, person.id, path, {"entity_id": str(entity.id)})
-    assert (resp.status_code, resp.json()) == (403, {"error": "Only this company's subscriber can confirm its billing."})
+    assert (resp.status_code, resp.json()) == (403, {"error": "Only this entity's subscriber can confirm its billing."})
     assert forwarded == []
 
 

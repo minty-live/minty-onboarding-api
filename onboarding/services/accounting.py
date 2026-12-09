@@ -273,7 +273,7 @@ def set_mode(user_id, entity_id, mode) -> tuple[dict, int]:
         return NOT_FOUND, 404
     if mode == "minty" and entity.xero_org_id:
         return {
-            "error": "This company is connected to Xero. Disconnect Xero first to use Minty on its own."
+            "error": "This entity is connected to Xero. Disconnect Xero first to use Minty on its own."
         }, 409
     with transaction.atomic():
         if mode == "xero" and entity.setup_mode != "xero":
@@ -289,7 +289,7 @@ def set_mode(user_id, entity_id, mode) -> tuple[dict, int]:
 
 #: Switching to Xero once Minty's accounts carry reports or bills (they are never deleted).
 IN_USE_BY_RECORDS = (
-    "This company's reports or bills already use its accounts in Minty, so it keeps using Minty "
+    "This entity's reports or bills already use its accounts in Minty, so it keeps using Minty "
     "on its own for now. Connect Xero from Settings once setup is finished."
 )
 
@@ -549,7 +549,7 @@ def apply_autofill(user_id, entity_id, kind, template_ids) -> tuple[dict, int]:
     chosen = [offered[i] for i in dict.fromkeys(str(x) for x in template_ids) if i in offered]
     if len(chosen) != len(set(map(str, template_ids))):
         return {
-            "error": "Some of those accounts are not offered for this company. Reload the list and try again."
+            "error": "Some of those accounts are not offered for this entity. Reload the list and try again."
         }, 400
     added = []
     with transaction.atomic():
@@ -801,7 +801,7 @@ def _assign(entity_id, role, account: AccountInfo | None) -> dict:
 
 #: The user's rule (2026-11-23): while live on Xero, accounts are added and changed in Xero only -
 #: here and in Settings (``chart``).
-ACCOUNTS_IN_XERO = ("This company is connected to Xero, so accounts are added and changed in Xero. "
+ACCOUNTS_IN_XERO = ("This entity is connected to Xero, so accounts are added and changed in Xero. "
                     "Make the change there, and Minty follows.")
 LIVE_ON_XERO = {"error": ACCOUNTS_IN_XERO}
 #: Xero off, a matching open (the user, 2026-11-27): the matching is choosing each row's Xero
@@ -889,7 +889,7 @@ def update_account(user_id, entity_id, account_id, payload: dict) -> tuple[dict,
         return LIVE_ON_XERO, 409
     account = _own(entity_id, account_id)
     if account is None:
-        return {"error": "That account isn't in this company. Reload the list and try again."}, 404
+        return {"error": "That account isn't in this entity. Reload the list and try again."}, 404
     if account.xero_account_id and linked_row_waits(entity):
         return {"error": MATCHING_OPEN}, 409
     clean, fields = _check(entity_id, payload, exclude=account.id)
@@ -940,7 +940,7 @@ def delete_account(user_id, entity_id, account_id) -> tuple[dict, int]:
         return LIVE_ON_XERO, 409
     account = _own(entity_id, account_id)
     if account is None:
-        return {"error": "That account isn't in this company. Reload the list and try again."}, 404
+        return {"error": "That account isn't in this entity. Reload the list and try again."}, 404
     if account.is_system:
         return {
             "error": "Daily closing needs this account. Choose another one for it instead."
@@ -956,7 +956,7 @@ def delete_account(user_id, entity_id, account_id) -> tuple[dict, int]:
 
 # ---- 4.3 / 4.4's Save & Next: the whole list at once (2026-11-20) -----------------------------
 
-NOT_IN_COMPANY = {"error": "That account isn't in this company. Reload the list and try again."}
+NOT_IN_COMPANY = {"error": "That account isn't in this entity. Reload the list and try again."}
 WHOLE_LIST = "The list of accounts didn't arrive whole. Reload the page and try again."
 WRONG_LIST_TYPE = "That type can't be used for this account. Choose one from the list."
 
@@ -1021,7 +1021,7 @@ def save_accounts(user_id, entity_id, kind, template_ids, rows) -> tuple[dict, i
     wanted = list(dict.fromkeys(str(x) for x in template_ids))
     if not set(wanted) <= set(offered):
         return {
-            "error": "Some of those accounts are not offered for this company. Reload the list and try again."
+            "error": "Some of those accounts are not offered for this entity. Reload the list and try again."
         }, 400
     # each change asks for the permission its own route asks for
     if removed and not has_permission_by_user_id(user_id, Permission.COA_DELETE, entity_id):
@@ -1199,7 +1199,7 @@ def set_slot(user_id, entity_id, role, account_id) -> tuple[dict, int]:
         account = _own(entity_id, account_id)
         if account is None:
             return {
-                "error": "That account isn't in this company. Reload the list and try again."
+                "error": "That account isn't in this entity. Reload the list and try again."
             }, 404
     fields = _assign(entity_id, role, account)
     if fields:

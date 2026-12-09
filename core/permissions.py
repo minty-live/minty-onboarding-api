@@ -34,7 +34,7 @@ from core.exceptions import (
 )
 from core.policy import is_superuser
 
-SETUP_OWNER_ONLY = "This company is still being set up by the person who started it."
+SETUP_OWNER_ONLY = "This entity is still being set up by the person who started it."
 
 
 def require_entity_id(entity_id) -> str:

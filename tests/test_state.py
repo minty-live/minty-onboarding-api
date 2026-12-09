@@ -84,7 +84,7 @@ def test_an_invited_member_cannot_open_the_setup_only_its_creator_can(client, ot
                  client.post(SAVED_STEP, {"entity_id": str(entity.id), "saved_step": 3},
                              content_type="application/json", **auth)):
         assert resp.status_code == 403, resp.content
-        assert resp.json() == {"error": "This company is still being set up by the person who started it.",
+        assert resp.json() == {"error": "This entity is still being set up by the person who started it.",
                                "code": "setup_owner_only"}
     assert Entity.objects.get(id=entity.id).onboarding_saved_step is None
 

@@ -75,4 +75,5 @@ def test_a_xero_company_chose_them_in_x3(client, auth, entity):
     Entity.objects.filter(id=entity.id).update(setup_mode="xero", xero_org_id="org-1")
     resp = _read(client, auth, entity)
     assert resp.status_code == 409
-    assert "Xero" in resp.json()["error"]
+    assert resp.json()["error"] == ("Your entity chose its Petty Cash codes in Accounting Setup. "
+                                    "Change them there.")

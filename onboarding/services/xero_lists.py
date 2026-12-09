@@ -393,7 +393,7 @@ def bill_code_options(user_id, entity_id) -> tuple[dict, int]:
             "default_all": bool(codes) and not decided}, 200
 
 
-CODES_CHOSEN_IN_X3 = "Your Xero company chose its Petty Cash codes in Accounting Setup. Change them there."
+CODES_CHOSEN_IN_X3 = "Your entity chose its Petty Cash codes in Accounting Setup. Change them there."
 
 
 def _petty_gate(entity: Entity):

@@ -117,7 +117,7 @@ def save_opening_balance(user_id, entity_id: str, start_date, amount) -> dict:
     currency_id = Entity.objects.filter(id=entity_id).values_list("currency_id", flat=True).first()
     currency = CurrencyInfo.objects.filter(id=currency_id).first() if currency_id else None
     if currency is None:
-        raise OnboardingValidationError("Set the company's currency first.")
+        raise OnboardingValidationError("Set the entity's currency first.")
 
     value = _parse_amount(amount, currency.decimal_places)
     if value < 0:

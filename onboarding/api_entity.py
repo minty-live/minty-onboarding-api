@@ -57,7 +57,7 @@ NAME_MAX = 100
 
 #: A currency change while Xero is linked (2026-11-24). accounts-api's Settings says the same.
 CURRENCY_LOCKED = (
-    "This company is connected to Xero, so its currency stays the same as Xero's. "
+    "This entity is connected to Xero, so its currency stays the same as Xero's. "
     "To change it, disconnect Xero first."
 )
 
@@ -144,9 +144,9 @@ def create_entity(request, payload: CreateEntityIn):
         _first(payload.currency_id, payload.currency, payload.currency_code)
     ) or _country_currency(country)
     if not country:
-        raise OnboardingValidationError("Choose the company's country.")
+        raise OnboardingValidationError("Choose the entity's country.")
     if not currency:
-        raise OnboardingValidationError("Choose the company's currency.")
+        raise OnboardingValidationError("Choose the entity's currency.")
     if len(_first(payload.entity_name, payload.name).strip()) > NAME_MAX:
         raise OnboardingValidationError(f"Entity name must be {NAME_MAX} characters or fewer.")
 

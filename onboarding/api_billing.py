@@ -76,7 +76,7 @@ def _subscriber_only(request, payload: dict) -> dict:
     payload = dict(payload or {})
     entity = entity_for_member(request.auth_user_id, payload.pop("entity_id", None))
     if str(entity.subscriber_user_id or "") != str(request.auth_user_id):
-        raise AccessDeniedError("Only this company's subscriber can confirm its billing.")
+        raise AccessDeniedError("Only this entity's subscriber can confirm its billing.")
     return payload
 
 
