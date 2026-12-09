@@ -461,6 +461,17 @@ def test_phone_is_stored_as_e164(client, auth, currencies, modules, countries, p
 
 
 @pytest.mark.django_db
+def test_one_phone_serves_many_entities(client, auth, currencies, modules, countries):
+    """A phone number is not unique: the same person's number on a second entity is fine."""
+    first = post_create(client, auth, entity_name="First Co", **STEP1, contact_phone="+85291234567")
+    second = post_create(client, auth, entity_name="Second Co", **STEP1, contact_phone="+852 9123 4567")
+    assert (first.status_code, second.status_code) == (201, 201)
+    ids = {first.json()["entity_id"], second.json()["entity_id"]}
+    assert len(ids) == 2
+    assert {e.contact_phone for e in Entity.objects.filter(id__in=ids)} == {"+85291234567"}
+
+
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "phone",
     [
@@ -715,15 +726,18 @@ def _linked(entity, currency, status="onboarding"):
     entity.save()
 
 
+FIXED = "This entity's currency can't be changed once setup is finished."
+
+
 @pytest.mark.django_db
-@pytest.mark.parametrize("status", ["onboarding", "connected"])
+@pytest.mark.parametrize("status, error", [("onboarding", LOCKED), ("connected", FIXED)])
 def test_a_linked_company_s_currency_cannot_change(
-    client, auth, entity, currencies, cash_catalogue, modules, status
+    client, auth, entity, currencies, cash_catalogue, modules, status, error
 ):
     _linked(entity, currencies["HKD"], status)
     resp = put_entity(client, auth, entity.id, currency_id="JPY")
     assert resp.status_code == 409
-    assert resp.json() == {"error": LOCKED}
+    assert resp.json() == {"error": error}
     entity.refresh_from_db()
     assert str(entity.currency_id) == str(currencies["HKD"].id)
     assert not EntityCashSetting.objects.filter(
@@ -756,12 +770,53 @@ def test_a_linked_company_s_country_change_keeps_its_currency(
     assert str(entity.currency_id) == str(currencies["HKD"].id)
 
 
+# ---------------------------------------------------------------------------
+# Past onboarding the currency is fixed (the owner, 2026-12-09), Xero or not; a company with no
+# currency may set one once.
+# ---------------------------------------------------------------------------
+def _live(entity, currency, status="disconnected"):
+    entity.status = status
+    entity.currency_id = currency.id if currency else None
+    entity.save()
+
+
 @pytest.mark.django_db
-def test_a_disconnected_company_keeping_its_org_can_change_currency(
-    client, auth, entity, currencies, modules
+@pytest.mark.parametrize("linked", [False, True])
+def test_past_onboarding_the_currency_is_fixed(
+    client, auth, entity, countries, currencies, cash_catalogue, modules, linked
 ):
-    """A disconnect (or a matching in progress) keeps the organisation: not locked."""
-    _linked(entity, currencies["HKD"], status="disconnected")
+    from minty_db.models import CountryInfo
+
+    CountryInfo.objects.filter(country_code="AU").update(currency_id=currencies["JPY"].id)
+    if linked:  # a disconnect keeps the organisation: not Xero-locked, still fixed
+        _linked(entity, currencies["HKD"], status="disconnected")
+    else:
+        _live(entity, currencies["HKD"])
+    resp = put_entity(client, auth, entity.id, currency_id="JPY")
+    assert (resp.status_code, resp.json()) == (409, {"error": FIXED})
+    assert put_entity(client, auth, entity.id, currency_id="HKD").status_code == 200
+    assert put_entity(client, auth, entity.id, country_id="AU").status_code == 200
+    entity.refresh_from_db()
+    assert entity.country_code == "AU"
+    assert str(entity.currency_id) == str(currencies["HKD"].id)
+    assert not EntityCashSetting.objects.filter(
+        entity_id=entity.id, cash_id__in=[c.id for c in cash_catalogue["JPY"]]
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_a_live_company_with_no_currency_may_set_one_once(client, auth, entity, currencies, modules):
+    _live(entity, None)
+    assert put_entity(client, auth, entity.id, currency_id="JPY").status_code == 200
+    entity.refresh_from_db()
+    assert str(entity.currency_id) == str(currencies["JPY"].id)
+    resp = put_entity(client, auth, entity.id, currency_id="HKD")
+    assert (resp.status_code, resp.json()) == (409, {"error": FIXED})
+
+
+@pytest.mark.django_db
+def test_in_the_wizard_the_currency_may_still_change(client, auth, entity, currencies, modules):
+    _live(entity, currencies["HKD"], status="onboarding")
     assert put_entity(client, auth, entity.id, currency_id="JPY").status_code == 200
     entity.refresh_from_db()
     assert str(entity.currency_id) == str(currencies["JPY"].id)

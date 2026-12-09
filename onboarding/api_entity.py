@@ -30,6 +30,12 @@ currency isn't the company's. So while the company holds an organisation and isn
 (``xero_lists.xero_connected``), a different currency is a 409 (``CURRENCY_LOCKED``, the same
 sentence as accounts-api's Settings) and a country change keeps the currency it has. A
 disconnected company, or one mid-matching, is not locked.
+
+PAST ONBOARDING THE CURRENCY IS FIXED (the owner, 2026-12-09)
+
+Once the company has left onboarding (``status != 'onboarding'``) and has a currency, a different
+one is a 409 (``CURRENCY_FIXED``, the same sentence as accounts-api's Settings) and a country
+change keeps the currency, Xero or not. A company with no currency may still set one.
 """
 
 import logging
@@ -60,6 +66,14 @@ CURRENCY_LOCKED = (
     "This entity is connected to Xero, so its currency stays the same as Xero's. "
     "To change it, disconnect Xero first."
 )
+
+#: A currency change once onboarding has ended (the owner, 2026-12-09). accounts-api says the same.
+CURRENCY_FIXED = "This entity's currency can't be changed once setup is finished."
+
+
+def currency_fixed(entity) -> bool:
+    """Past onboarding with a currency: it never changes again (accounts-api's ``currency_fixed``)."""
+    return entity.status != "onboarding" and entity.currency_id is not None
 
 
 class CreateEntityIn(Schema):
@@ -237,15 +251,18 @@ def update_entity(request, entity_id: str, payload: dict = Body(default={})):
     )
     currency = _resolved_currency(raw_currency)
 
-    if xero_connected(entity):
-        # Locked: the same currency may be sent back, a different one is refused, and a country
-        # change brings nothing (see the module header).
+    fixed = currency_fixed(entity)
+    if fixed or xero_connected(entity):
+        # Fixed or locked: the same currency may be sent back, a different one is refused, and a
+        # country change brings nothing (see the module header).
         current = str(entity.currency_id) if entity.currency_id else ""
         if currency and currency != current:
             logger.warning(
-                "onboarding: entity %s currency change refused, Xero is linked", entity_id
+                "onboarding: entity %s currency change refused, %s",
+                entity_id,
+                "onboarding has ended" if fixed else "Xero is linked",
             )
-            raise ConflictError(CURRENCY_LOCKED)
+            raise ConflictError(CURRENCY_FIXED if fixed else CURRENCY_LOCKED)
         currency = ""
     elif not currency and country:
         # An explicit currency wins; otherwise the country's registry currency is derived. The

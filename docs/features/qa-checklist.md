@@ -58,12 +58,15 @@ never a real one (see "Never let a test navigate to step 9" below).
 - [ ] Business email with no dot in the domain, or otherwise malformed → 400 `"Please enter a
       valid business email."`
 - [ ] A valid business email is stored and **not** rewritten by a later edit that omits it.
-- [ ] `PUT /entity/{id}` on an entity that is no longer `onboarding` is refused (can't edit a
-      live company through this route).
+- [ ] `PUT /entity/{id}` on an entity that is no longer `onboarding` (and has a currency): a
+      different currency → 409 "This entity's currency can't be changed once setup is finished."
+      (owner, 2026-12-09); the same currency → 200; a country change keeps the currency. With no
+      currency, one may be set once.
 - [ ] With Xero linked (org held, not `disconnected`): a different currency → 409 "This company
       is connected to Xero, so its currency stays the same as Xero's. To change it, disconnect
       Xero first."; the same currency → 200; a country change keeps the currency; `GET /state`'s
-      `entity.currency_locked` is true. Disconnected (org kept) → editable, `currency_locked` false.
+      `entity.currency_locked` is true. Disconnected (org kept) → not Xero-locked (but past
+      onboarding the currency is fixed, above).
 
 ## Petty-cash setup
 
