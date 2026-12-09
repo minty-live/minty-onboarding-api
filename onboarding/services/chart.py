@@ -353,6 +353,16 @@ def restore_account(user_id, entity_id, account_id) -> tuple[dict, int]:
             "message": f"{row.name} is back."}, 200
 
 
+#: No bank account is made by hand (the user, 2026-12-09): it comes from Xero or Minty's own; the
+#: hub's Type list has no Bank, and one already bank keeps it.
+NO_TYPE = "Choose the account type to continue."
+
+
+def _no_new_bank(payload: dict, was: str | None = None) -> None:
+    if payload.get("type") == "bank" and was != "bank":
+        raise _Stop({"error": NO_TYPE, "fields": {"type": NO_TYPE}}, 422)
+
+
 def _checked(entity_id, payload: dict, exclude=None) -> dict:
     clean, fields = accounting._check(entity_id, payload, exclude)
     if fields:
@@ -408,6 +418,8 @@ def add_account(user_id, entity_id, payload: dict) -> tuple[dict, int]:
                         404)
         payload = {"code": template.code, "name": template.name, "type": template.type,
                    "description": template.description}
+    else:
+        _no_new_bank(payload)
     clean = _checked(entity_id, payload)
     if template is None:
         back = _bring_account_back(user_id, entity, clean)
@@ -432,6 +444,7 @@ def edit_account(user_id, entity_id, account_id, payload: dict) -> tuple[dict, i
     _not_live(entity, ACCOUNTS_IN_XERO)  # live on Xero: changed in Xero (the user, 2026-11-23)
     account = _own_account(entity_id, account_id)
     _linked_waits(entity, account.xero_account_id)
+    _no_new_bank(payload, account.account_type)
     clean = _checked(entity_id, payload, exclude=account.id)
     with transaction.atomic():
         accounting._apply_update(entity, account, clean)

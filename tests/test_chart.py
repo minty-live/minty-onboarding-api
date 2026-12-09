@@ -177,6 +177,30 @@ def test_a_taken_code_or_a_bad_field_is_refused(client, user, entity):
     assert bad.status_code == 422 and "letters, numbers" in bad.json()["fields"]["code"]
 
 
+#: No bank account is made by hand (the user, 2026-12-09): the Type list has no Bank.
+NO_TYPE = "Choose the account type to continue."
+
+
+@pytest.mark.django_db
+def test_no_bank_account_is_added_by_hand(client, user, entity):
+    resp = call(client, user, entity, "post", "/accounts", {"code": "092", "name": "HSBC", "type": "bank"})
+    assert (resp.status_code, resp.json()) == (422, {"error": NO_TYPE, "fields": {"type": NO_TYPE}})
+    assert not AccountInfo.objects.filter(entity_id=entity.id).exists()
+
+
+@pytest.mark.django_db
+def test_no_account_is_turned_into_a_bank_account_but_a_bank_one_stays_bank(client, user, entity):
+    rent = account(entity, "Rent", "469")
+    turned = call(client, user, entity, "patch", f"/accounts/{rent.id}", {"code": "469", "name": "Rent", "type": "bank"})
+    assert (turned.status_code, turned.json()["fields"]) == (422, {"type": NO_TYPE})
+    assert AccountInfo.objects.get(id=rent.id).account_type == "expense"
+    hsbc = account(entity, "HSBC", "092")
+    AccountInfo.objects.filter(id=hsbc.id).update(account_type="bank", type="BANK")
+    kept = call(client, user, entity, "patch", f"/accounts/{hsbc.id}", {"code": "093", "name": "HSBC HK", "type": "bank"})
+    assert kept.status_code == 200, kept.json()
+    assert AccountInfo.objects.get(id=hsbc.id).name == "HSBC HK"
+
+
 @pytest.mark.django_db
 def test_a_copy_of_mintys_account_is_the_companys_to_edit_and_delete(client, user, entity):
     """Owner, 2026-11-12: the company's copies of Minty's accounts are its own; only the hidden
@@ -534,6 +558,15 @@ def test_a_minty_account_is_added_as_mintys_copy(client, user, entity):
     assert resp.json()["account"]["own"] is True  # the company's copy, its own to change (owner, 2026-11-12)
     again = call(client, user, entity, "post", "/accounts", {"template_id": str(fuel.id)})
     assert again.status_code == 404  # no longer offered
+
+
+@pytest.mark.django_db
+def test_mintys_bank_account_is_still_added_as_mintys_copy(client, user, entity):
+    """Only a bank account made by hand is refused (the user, 2026-12-09); Minty's own comes as it is."""
+    bank = template("091", "Bank Account", kind="bank")
+    resp = call(client, user, entity, "post", "/accounts", {"template_id": str(bank.id)})
+    assert resp.status_code == 201, resp.json()
+    assert AccountInfo.objects.get(entity_id=entity.id, name="Bank Account").account_type == "bank"
 
 
 @pytest.mark.django_db
