@@ -413,6 +413,12 @@ a company `connected` (only matching does, once its accounts and suppliers are i
   `_clash` lets an edited account share its name with the accounts on its own Xero account (a code is
   still each account's own), and `_remove` deletes the Xero account's bill-code row only with the last
   account on it.
+- **One Xero account, one row (owner, 2026-12-10).** `chart.accounts` reads accounts sharing a stored Xero
+  link as one row (`_one_row_each`): the oldest stands for them, `shared` counts them, `used` if any is
+  (the archived list the same). That row is read-only: `edit_account`, `delete_account`,
+  `archive_account` and `restore_account` refuse a member, 409 "This account shares its Xero account with
+  other accounts, so it can't be changed here." (`SHARED_XERO_ACCOUNT`). A single linked account is
+  still the company's to change with Xero off.
 - **A3**: `GET .../accounts` rows carry `gone_from_xero`; a linked account Xero archived or removed (the
   sync archives it here too - a trigger follows its status) stays in the list while records use it, for
   Settings to ask the person to map it.

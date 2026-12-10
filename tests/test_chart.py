@@ -271,27 +271,52 @@ def test_xero_off_an_account_linked_to_xero_is_minty_s_and_keeps_its_link(client
 
 
 @pytest.mark.django_db
-def test_xero_off_two_accounts_on_one_xero_account_share_its_name_and_its_bill_row(client, user, disconnected):
-    """Owner, 2026-12-09 (minty-db v0.28): several accounts may be matched to one Xero account, and
-    each takes Xero's name. Editing one is no clash with its sibling, and deleting one leaves the
-    bill row the other still stands on."""
-    rent = account(disconnected, "Rent", "469", source="xero", xero_id="x-rent")
-    office = account(disconnected, "Rent", "470", source="xero", xero_id="x-rent")
-    other = account(disconnected, "Wages", "477", source="xero", xero_id="x-wages")
+def test_accounts_sharing_one_xero_account_are_one_read_only_row(client, user, disconnected):
+    """The owner, 2026-12-10: several accounts on one Xero account are one row - the oldest stands
+    for them, titled by Xero's code - and that row can't be edited, archived or deleted here (one Xero
+    account, one row, never split). A single linked account is still the company's to change with
+    Xero off (2026-11-27)."""
+    rows = [account(disconnected, name, code, source="xero", xero_id="x-salary") for name, code in
+            (("Part time", "1011"), ("Full time", "1012"), ("Bonus", "1014"))]
+    AccountInfo.objects.filter(id__in=[r.id for r in rows]).update(name="Salary", xero_code="400100")
+    mpf = account(disconnected, "MPF", "1013", source="xero", xero_id="x-mpf")
+    AccountInfo.objects.filter(id=mpf.id).update(xero_code="400200")
+
+    listed = call(client, user, disconnected, "get", "/accounts").json()["accounts"]
+    salary = [a for a in listed if a["xero_code"] == "400100"]
+    assert len(salary) == 1 and salary[0]["shared"] == 3, "one row for the three"
+    assert salary[0]["id"] == str(min(rows, key=lambda a: (a.created_at, str(a.id))).id), "the oldest stands"
+    assert next(a for a in listed if a["xero_code"] == "400200")["shared"] == 1
+
+    shared = {"error": "This account shares its Xero account with other accounts, so it can't be changed here."}
+    for member in rows:
+        edit = call(client, user, disconnected, "patch", f"/accounts/{member.id}",
+                    {"code": member.code, "name": "Wages", "type": "expense"})
+        assert (edit.status_code, edit.json()) == (409, shared)
+        assert (call(client, user, disconnected, "delete", f"/accounts/{member.id}").status_code,
+                call(client, user, disconnected, "post", f"/accounts/{member.id}/archive", {}).status_code) == (409, 409)
+    assert set(AccountInfo.objects.filter(id__in=[r.id for r in rows]).values_list("name", "record_status")) == {
+        ("Salary", "active")}
+
+    alone = call(client, user, disconnected, "patch", f"/accounts/{mpf.id}",
+                 {"code": "1013", "name": "MPF contributions", "type": "expense"})
+    assert alone.status_code == 200, alone.json()
+
+
+@pytest.mark.django_db
+def test_removing_one_of_several_accounts_on_a_xero_account_keeps_its_bill_row(disconnected):
+    """Kept for safety (2026-12-09): the bill-code row goes only with the last account on it."""
+    from onboarding.services import accounting
+
+    one = account(disconnected, "Rent", "469", source="xero", xero_id="x-rent")
+    two = account(disconnected, "Rent", "470", source="xero", xero_id="x-rent")
     bill_code = EntityBillAccountXero.objects.create(entity_id=disconnected.id, account_code="469",
                                                      account_name="Rent", account_type="EXPENSE",
                                                      xero_account_id="x-rent")
-    edit = call(client, user, disconnected, "patch", f"/accounts/{office.id}",
-                {"code": "470", "name": "rent", "type": "expense"})
-    assert edit.status_code == 200, edit.json()
-    taken = call(client, user, disconnected, "patch", f"/accounts/{other.id}",
-                 {"code": "477", "name": "Rent", "type": "expense"})
-    assert taken.status_code == 409, "an account on another Xero account still may not take the name"
-
-    assert call(client, user, disconnected, "delete", f"/accounts/{office.id}").status_code == 200
-    assert EntityBillAccountXero.objects.filter(id=bill_code.id).exists(), "Rent still stands on it"
-    assert call(client, user, disconnected, "delete", f"/accounts/{rent.id}").status_code == 200
-    assert not EntityBillAccountXero.objects.filter(id=bill_code.id).exists(), "the last one takes it"
+    accounting._remove(two)
+    assert EntityBillAccountXero.objects.filter(id=bill_code.id).exists()
+    accounting._remove(one)
+    assert not EntityBillAccountXero.objects.filter(id=bill_code.id).exists()
 
 
 @pytest.mark.django_db

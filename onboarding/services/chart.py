@@ -76,6 +76,9 @@ CONTACT_FROM_XERO = "This contact comes from Xero. Change it in Xero, and Minty 
 UNANSWERED = {"error": "Xero didn't answer just now. Mind trying again in a moment?"}
 #: The user's rule (2026-11-23): while live on Xero, the chart is Xero's to change.
 ACCOUNTS_IN_XERO = {"error": accounting.ACCOUNTS_IN_XERO}
+#: One Xero account, one row, never split (the owner, 2026-12-10): a row standing for several
+#: accounts is read-only here.
+SHARED_XERO_ACCOUNT = {"error": "This account shares its Xero account with other accounts, so it can't be changed here."}
 CONTACT_MAX = 150
 
 #: The company's to edit and delete: every source - its copies of Minty's too (owner, 2026-11-12).
@@ -108,6 +111,35 @@ def _xero(entity: Entity) -> str | None:
     if token is None:
         raise _Stop(RECONNECT, 409)
     return token
+
+
+def _one_row_each(accounts: list[AccountInfo]) -> list[tuple[AccountInfo, list[AccountInfo]]]:
+    """The card's rows (the owner, 2026-12-10): accounts sharing a stored Xero link are one row, the
+    oldest standing for them; any other account is a row of its own. Order kept."""
+    by_link: dict = {}
+    out: list[tuple[AccountInfo, list[AccountInfo]]] = []
+    for account in accounts:
+        link = account.xero_account_id or ""
+        if link and link in by_link:
+            by_link[link].append(account)
+            continue
+        members = [account]
+        out.append((account, members))
+        if link:
+            by_link[link] = members
+    return [(min(members, key=_oldest), members) for _first, members in out]
+
+
+def _oldest(account: AccountInfo):
+    return (account.created_at is None, account.created_at or 0, str(account.id))
+
+
+def _not_shared(siblings, account: AccountInfo) -> None:
+    """Refused for an account another account in the same list shares its Xero account with (one
+    read-only row, the owner 2026-12-10). ``siblings`` is that list's queryset."""
+    if account.xero_account_id and siblings.filter(xero_account_id=account.xero_account_id,
+                                                   is_system=False).exclude(id=account.id).exists():
+        raise _Stop(SHARED_XERO_ACCOUNT, 409)
 
 
 def _not_live(entity: Entity, answer: dict) -> None:
@@ -213,6 +245,7 @@ def _account_row(account: AccountInfo, used: bool, uses=None) -> dict:
     # the owner's decisions doc A3 (2026-11-19): a linked account Xero archived or removed - the sync
     # leaves a used one ARCHIVED here - is asked about in Settings: map it to an account Xero has
     row["gone_from_xero"] = bool(account.xero_account_id) and (account.status or "").upper() != "ACTIVE"
+    row["shared"] = 1  # how many accounts the row stands for (``accounts``, 2026-12-10)
     return row
 
 
@@ -319,6 +352,7 @@ def archive_account(user_id, entity_id, account_id) -> tuple[dict, int]:
     entity = _gate(user_id, entity_id, Permission.COA_DELETE)
     _not_live(entity, ACCOUNTS_IN_XERO)
     account = _own_account(entity_id, account_id)
+    _not_shared(accounting._active(entity_id), account)
     _linked_waits(entity, account.xero_account_id)
     if accounting.in_settings(account):
         _refuse_used(account.name, "account", 0, 0, True)
@@ -343,6 +377,7 @@ def restore_account(user_id, entity_id, account_id) -> tuple[dict, int]:
         row = None
     if row is None:
         raise _Stop(ACCOUNT_GONE, 404)
+    _not_shared(_archived_accounts(entity_id), row)
     _linked_waits(entity, row.xero_account_id)
     _checked(entity_id, {"code": row.code, "name": row.name, "type": row.account_type,
                          "description": row.description}, exclude=row.id)
@@ -390,9 +425,20 @@ def accounts(user_id, entity_id) -> tuple[dict, int]:
     archived = list(_archived_accounts(entity_id).order_by("code", "name"))
     used_archived = accounting._held(entity_id, [a.id for a in archived])
     uses = accounting.account_uses(entity_id, [a for a in rows if a.id in held])
+
+    def grouped(accounts, used_ids, uses_of=None):
+        out = []
+        for main, members in _one_row_each(accounts):
+            row = _account_row(main, any(a.id in used_ids for a in members),
+                               uses_of.get(main.id) if uses_of else None)
+            row["shared"] = len(members)
+            out.append(row)
+        return out
+
     return {
-        "accounts": [_account_row(a, a.id in held, uses.get(a.id)) for a in rows],
-        "archived_accounts": [_account_row(a, a.id in used_archived) for a in archived],
+        # one Xero account, one row (the owner, 2026-12-10)
+        "accounts": grouped(rows, held, uses),
+        "archived_accounts": grouped(archived, used_archived),
         "types": [{"value": t, "label": rules.TYPE_WORDS[t]} for t in rules.XERO_TYPE],
         "next_codes": {t: rules.next_code(taken, t) for t in rules.XERO_TYPE},
         "xero_live": xero_connected(entity),
@@ -443,6 +489,7 @@ def edit_account(user_id, entity_id, account_id, payload: dict) -> tuple[dict, i
     entity = _gate(user_id, entity_id, Permission.COA_UPDATE)
     _not_live(entity, ACCOUNTS_IN_XERO)  # live on Xero: changed in Xero (the user, 2026-11-23)
     account = _own_account(entity_id, account_id)
+    _not_shared(accounting._active(entity_id), account)
     _linked_waits(entity, account.xero_account_id)
     _no_new_bank(payload, account.account_type)
     clean = _checked(entity_id, payload, exclude=account.id)
@@ -459,6 +506,7 @@ def delete_account(user_id, entity_id, account_id) -> tuple[dict, int]:
     entity = _gate(user_id, entity_id, Permission.COA_DELETE)
     _not_live(entity, ACCOUNTS_IN_XERO)  # live on Xero: changed in Xero (the user, 2026-11-23)
     account = _own_account(entity_id, account_id)
+    _not_shared(accounting._active(entity_id), account)
     _linked_waits(entity, account.xero_account_id)
     if accounting._used(account):
         _refuse_used(account.name, "account", *accounting.account_uses(entity_id, [account])[account.id])
