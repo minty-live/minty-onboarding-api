@@ -408,6 +408,11 @@ a company `connected` (only matching does, once its accounts and suppliers are i
   Every add or edit while the company holds an organisation with Xero off marks the row
   (`minty_changed_at`, minty-db v0.21; `accounting.mark_offline_change`), so the reconnect opens the
   matching for it (accounts-api `matching.needs_matching`).
+- **Several accounts on one Xero account** (owner, 2026-12-09; minty-db v0.28): the matching may put
+  more than one account on one Xero account (a bank account excepted), and each takes Xero's name. So
+  `_clash` lets an edited account share its name with the accounts on its own Xero account (a code is
+  still each account's own), and `_remove` deletes the Xero account's bill-code row only with the last
+  account on it.
 - **A3**: `GET .../accounts` rows carry `gone_from_xero`; a linked account Xero archived or removed (the
   sync archives it here too - a trigger follows its status) stays in the list while records use it, for
   Settings to ask the person to map it.

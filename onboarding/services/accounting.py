@@ -495,10 +495,17 @@ def _present(entity_id, template: AccountTemplate) -> bool:
 
 
 def _clash(entity_id, code: str | None, name: str, exclude=None) -> dict:
-    """The field sentences for a code or name another active account already has."""
+    """The field sentences for a code or name another active account already has. Accounts on the
+    same Xero account as the one edited share Xero's name by design (owner, 2026-12-09), so they
+    are no name clash; codes stay each account's own."""
     accounts = _active(entity_id).exclude(id=exclude) if exclude else _active(entity_id)
     by_code = accounts.filter(code=code).first() if code else None
-    by_name = accounts.filter(name__iexact=name.strip()).first()
+    named = accounts
+    if exclude:
+        shared = AccountInfo.objects.filter(id=exclude).values_list("xero_account_id", flat=True).first()
+        if shared:
+            named = accounts.exclude(xero_account_id=shared)
+    by_name = named.filter(name__iexact=name.strip()).first()
     return accounts_rules.clash_fields(code, by_code.name if by_code else None, by_name.name if by_name else None)
 
 
@@ -764,7 +771,11 @@ def _remove(account: AccountInfo) -> None:
     EntityBillAccountXero.objects.filter(
         entity_id=account.entity_id, account_code=account.code, xero_account_id=""
     ).delete()
-    if account.xero_account_id:  # one linked to Xero, deleted with Xero off (the user, 2026-11-27)
+    if account.xero_account_id and not (  # one linked to Xero, deleted with Xero off (2026-11-27)
+        AccountInfo.objects.filter(entity_id=account.entity_id, xero_account_id=account.xero_account_id)
+        .exclude(id=account.id)
+        .exists()  # the bill row stays while another account stands on it (owner, 2026-12-09)
+    ):
         EntityBillAccountXero.objects.filter(
             entity_id=account.entity_id, xero_account_id=account.xero_account_id
         ).delete()

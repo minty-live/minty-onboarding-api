@@ -271,6 +271,30 @@ def test_xero_off_an_account_linked_to_xero_is_minty_s_and_keeps_its_link(client
 
 
 @pytest.mark.django_db
+def test_xero_off_two_accounts_on_one_xero_account_share_its_name_and_its_bill_row(client, user, disconnected):
+    """Owner, 2026-12-09 (minty-db v0.28): several accounts may be matched to one Xero account, and
+    each takes Xero's name. Editing one is no clash with its sibling, and deleting one leaves the
+    bill row the other still stands on."""
+    rent = account(disconnected, "Rent", "469", source="xero", xero_id="x-rent")
+    office = account(disconnected, "Rent", "470", source="xero", xero_id="x-rent")
+    other = account(disconnected, "Wages", "477", source="xero", xero_id="x-wages")
+    bill_code = EntityBillAccountXero.objects.create(entity_id=disconnected.id, account_code="469",
+                                                     account_name="Rent", account_type="EXPENSE",
+                                                     xero_account_id="x-rent")
+    edit = call(client, user, disconnected, "patch", f"/accounts/{office.id}",
+                {"code": "470", "name": "rent", "type": "expense"})
+    assert edit.status_code == 200, edit.json()
+    taken = call(client, user, disconnected, "patch", f"/accounts/{other.id}",
+                 {"code": "477", "name": "Rent", "type": "expense"})
+    assert taken.status_code == 409, "an account on another Xero account still may not take the name"
+
+    assert call(client, user, disconnected, "delete", f"/accounts/{office.id}").status_code == 200
+    assert EntityBillAccountXero.objects.filter(id=bill_code.id).exists(), "Rent still stands on it"
+    assert call(client, user, disconnected, "delete", f"/accounts/{rent.id}").status_code == 200
+    assert not EntityBillAccountXero.objects.filter(id=bill_code.id).exists(), "the last one takes it"
+
+
+@pytest.mark.django_db
 def test_an_edit_keeps_the_petty_cash_tick_as_it_was(client, user, entity):
     """Switched off for Petty Cash, an account stays off when it is edited (an edit re-ticked it until
     2026-11-27); a new account starts ticked."""
