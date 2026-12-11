@@ -13,10 +13,12 @@ The amount is what was already in the drawer, not money someone put into it, so 
 report opens at it with ``cash_addition`` 0. The response keeps the old shape (``cash_addition``
 0, ``adjusted_opening_balance`` = the amount) so the wizard binds to either.
 
-ONCE A REPORT IS POSTED, IT IS TOO LATE
+ONCE A REPORT EXISTS, IT IS TOO LATE
 
 The first report has already taken its opening from these values, so a change would do
-nothing; it is refused (409) rather than silently ignored.
+nothing; it is refused (409) rather than silently ignored. Any report counts, a draft too (the
+user, 2026-12-11): the one rule petty-cash-api and the hub's Petty Cash Settings keep. It is
+checked on the LOCKED settings row, so a report cannot slip in between the check and the save.
 
 A BLANK IS NOT ZERO
 
@@ -45,7 +47,6 @@ from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 from minty_db.models import CurrencyInfo, Entity, EntityPettycashSettings, Report
 
@@ -53,9 +54,6 @@ from core.exceptions import AccessDeniedError, ConflictError, OnboardingValidati
 from core.policy import Permission, has_permission_by_user_id
 
 logger = logging.getLogger("minty-onboarding")
-
-#: Rows with this status are drafts; anything else (including NULL) is posted.
-DRAFT = "draft"
 
 
 def _parse_amount(value, decimal_places: int) -> Decimal:
@@ -91,13 +89,6 @@ def _parse_date(value):
     return value
 
 
-def _posted_reports(entity_id: str):
-    """Reports that are NOT drafts. NULL status counts as posted."""
-    return Report.objects.filter(entity_id=entity_id).filter(
-        Q(status__isnull=True) | ~Q(status=DRAFT)
-    )
-
-
 def save_opening_balance(user_id, entity_id: str, start_date, amount) -> dict:
     """Save the company's opening balance and start date on its petty-cash settings row."""
     if not has_permission_by_user_id(user_id, Permission.REPORT_EDIT_OWN, entity_id):
@@ -123,17 +114,18 @@ def save_opening_balance(user_id, entity_id: str, start_date, amount) -> dict:
     if value < 0:
         raise OnboardingValidationError("Opening amount cannot be negative")
 
-    if _posted_reports(entity_id).exists():
-        raise ConflictError(
-            "Your first report is already posted, so the opening balance can't change."
-        )
-
-    # Step 5 may come before anything else writes the settings row, so it may not exist yet.
-    row, created = EntityPettycashSettings.objects.get_or_create(entity_id=entity_id)
-    row.opening_balance = value
-    row.start_date = start
-    row.opening_skipped_at = None  # a saved balance is no longer skipped
-    row.save(update_fields=["opening_balance", "start_date", "opening_skipped_at"])
+    with transaction.atomic():
+        # Step 5 may come before anything else writes the settings row, so it may not exist yet.
+        _, created = EntityPettycashSettings.objects.get_or_create(entity_id=entity_id)
+        row = EntityPettycashSettings.objects.select_for_update().get(entity_id=entity_id)
+        if Report.objects.filter(entity_id=entity_id).exists():
+            raise ConflictError(
+                "Your first report has already started, so the opening balance can't change."
+            )
+        row.opening_balance = value
+        row.start_date = start
+        row.opening_skipped_at = None  # a saved balance is no longer skipped
+        row.save(update_fields=["opening_balance", "start_date", "opening_skipped_at"])
 
     logger.info(
         "opening balance: entity=%s start=%s amount=%s settings_created=%s",

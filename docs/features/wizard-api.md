@@ -118,7 +118,10 @@ account shares it. Blank means the payer's own address is used instead.
   `entity_pettycash_settings.opening_balance` / `start_date` (the row is created if Step 6
   has not made it yet; `services/opening_balance.py`). No report is written: Minty's first
   report opens at the amount, defaults to the date and may not start before it. Refused
-  with 409 once any report is posted; a future date, a negative or non-numeric amount, an
+  with 409 once the company has any report, a draft included (the user, 2026-12-11; was
+  "posted" only - one rule with minty-petty-cash-api and the hub's Petty Cash Settings, checked
+  on the locked settings row): "Your first report has already started, so the opening balance
+  can't change."; a future date, a negative or non-numeric amount, an
   amount finer than the currency's `decimal_places`, or a company with no currency yet is
   400. A **blank amount is refused, not saved as 0** (2026-10-26): no amount key, `null`, `""`
   or whitespace is 400 `"The opening balance is still empty. Add the amount to continue."`

@@ -401,9 +401,10 @@ def test_an_existing_settings_row_is_updated_not_replaced(client, auth, entity):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("status", ["submitted", "published"])
-def test_once_a_report_is_posted_it_is_409(client, auth, entity, status):
-    """The first report already took its opening from the settings; a change would do nothing."""
+@pytest.mark.parametrize("status", ["draft", "submitted", "published"])
+def test_once_any_report_exists_it_is_409(client, auth, entity, status):
+    """The first report already took its opening from the settings; a change would do nothing.
+    A draft counts too (the user, 2026-12-11): one rule with petty-cash-api and the hub's Settings."""
     Report.objects.create(
         id=str(uuid.uuid4()),
         entity_id=entity.id,
@@ -420,23 +421,6 @@ def test_once_a_report_is_posted_it_is_409(client, auth, entity, status):
     )
     assert resp.status_code == 409
     assert _settings(entity) is None
-
-
-@pytest.mark.django_db
-def test_a_draft_report_does_not_block_a_save(client, auth, entity):
-    """Only a POSTED report ends onboarding; an entity onboarded before the settings
-    columns were used still has its seeded draft."""
-    Report.objects.create(
-        id=str(uuid.uuid4()),
-        entity_id=entity.id,
-        status="draft",
-        transaction_date=date.today() - timedelta(days=3),
-        opening_balance=5.0,
-        cash_addition=0.0,
-    )
-    body = {"entity_id": entity.id, "opening_date": date.today().isoformat(), "cash_addition": 100}
-    assert post_json(client, auth, OPENING, body).status_code == 200
-    assert post_json(client, auth, OPENING, body).status_code == 200
 
 
 @pytest.mark.django_db
