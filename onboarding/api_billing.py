@@ -33,7 +33,7 @@ from ninja import Body, Router, Status
 from core import minty_client, subscription_client
 from core.exceptions import AccessDeniedError, UpstreamError
 from core.permissions import entity_for_member, require_entity_id
-from onboarding.services import accounting
+from onboarding.services import accounting, sales_methods
 from onboarding.services import state as state_service
 
 logger = logging.getLogger("minty-onboarding")
@@ -184,6 +184,10 @@ def setup_gaps(entity) -> list[dict]:
                     "message": f"Choose the petty cash contacts ({chosen} of {len(contacts)} set).",
                 }
             )
+    if pettycash:
+        # each ticked Electronic / Delivery account needs a method (the user, 2026-12-11, as Petty
+        # Cash Settings); step 5's Save & Exit may leave one empty, finishing may not
+        gaps += [{"step": 5, "message": message} for message in sales_methods.missing_methods(entity.id)]
     if bills and setup.bill_accounts_set < 1:
         gaps.append({"step": 8, "message": "Tick at least one payment request account code."})
     return gaps

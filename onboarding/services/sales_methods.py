@@ -190,6 +190,21 @@ def ticks(entity_id) -> dict:
     return {"sells_electronic": got.get("sells_electronic", True), "sells_delivery": got.get("sells_delivery", True)}
 
 
+#: A ticked Electronic / Delivery account needs at least one method (the user, 2026-12-11) - the
+#: sentences minty-petty-cash-api's Settings save says.
+NO_METHODS = {
+    "electronic": "Add at least one payment method, or untick Sales - Electronic Payment.",
+    "delivery": "Add at least one delivery method, or untick Sales - Delivery.",
+}
+
+
+def missing_methods(entity_id) -> list[str]:
+    """The ticked Electronic / Delivery accounts with no method yet, as ``NO_METHODS`` sentences.
+    NO permission check (finishing's gaps)."""
+    got, on = grouped_methods(entity_id), ticks(entity_id)
+    return [NO_METHODS[kind] for kind in ("electronic", "delivery") if on[f"sells_{kind}"] and not got[kind]]
+
+
 def replace(user_id, entity_id: str, electronic, delivery) -> dict:
     """Reconcile the entity's methods to the given name lists. Returns what was applied.
 

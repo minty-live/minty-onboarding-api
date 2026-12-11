@@ -281,6 +281,35 @@ def test_a_xero_company_banking_all_sales_needs_four_accounts_and_two_contacts(x
 
 @requires_postgres
 @pytest.mark.django_db
+def test_a_ticked_electronic_or_delivery_account_needs_a_method_to_finish(user, xero_company, enable_module):
+    # the user, 2026-12-11 (as Petty Cash Settings): step 5 may be left empty with Save & Exit, but
+    # finishing needs at least one method in each ticked account
+    from onboarding.api_billing import setup_gaps
+
+    entity, _rows = xero_company
+    Entity.objects.filter(id=entity.id).update(sells_electronic=True, sells_delivery=True)
+    entity.refresh_from_db()
+    enable_module(entity, "PETTY_CASH")
+    _slots(entity, ["petty_cash", "bank", "discrepancy", "director"])
+    _contacts(entity, ["director", "discrepancy"])
+    electronic = {"step": 5, "message": "Add at least one payment method, or untick Sales - Electronic Payment."}
+    delivery = {"step": 5, "message": "Add at least one delivery method, or untick Sales - Delivery."}
+    assert setup_gaps(entity) == [electronic, delivery]
+
+    sales_methods.replace(user.id, str(entity.id), ["Octopus"], [])
+    assert setup_gaps(entity) == [delivery]
+    sales_methods.replace(user.id, str(entity.id), ["Octopus"], ["Keeta"])
+    assert setup_gaps(entity) == []
+
+    # an unticked account needs none
+    sales_methods.replace(user.id, str(entity.id), ["Octopus"], [])
+    Entity.objects.filter(id=entity.id).update(sells_delivery=False)
+    entity.refresh_from_db()
+    assert setup_gaps(entity) == []
+
+
+@requires_postgres
+@pytest.mark.django_db
 def test_a_xero_company_with_cash_sales_also_needs_the_cash_sale_account_and_contact(xero_company, enable_module):
     from onboarding.api_billing import setup_gaps
 

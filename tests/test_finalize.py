@@ -120,13 +120,14 @@ def test_finalize_needs_an_entity_id(client, auth):
 # Setup must be complete before a company goes live (2026-10-13)
 #
 # Petty Cash needs Xero and the six accounts + three contacts publishing uses; Payment Request
-# needs Xero and at least one active bill account code. Read from entity_setup_summary, so these
+# needs Xero and at least one active bill account code; each ticked Electronic / Delivery account
+# needs a method (2026-12-11). Read from entity_setup_summary, so these
 # run in the Postgres pass.
 # ---------------------------------------------------------------------------
 import uuid  # noqa: E402
 
 from django.db import connection  # noqa: E402
-from minty_db.models import AccountInfo, EntityPettycashSettings  # noqa: E402
+from minty_db.models import AccountInfo, EntityPettycashSettings, EntitySaleSetting, SaleInfo  # noqa: E402
 
 from tests.conftest import requires_postgres  # noqa: E402
 
@@ -164,6 +165,10 @@ def _map_petty_cash(entity, *, accounts=6, contacts=3):
         **{c: a.id for c, a in zip(cols, acc)},
         **{c: x for c, x in zip(ccols, con)},
     )
+    # a method in each ticked sales account (both, for a company with no business type yet)
+    for kind, name in (("electronic", "Visa"), ("delivery", "Foodpanda")):
+        sale = SaleInfo.objects.create(sale_name=name, type=kind, value_name=f"{name.lower()}_sales", enabled=True)
+        EntitySaleSetting.objects.create(entity_id=entity.id, sale_id=sale.id, is_active=True, display_order=1)
 
 
 def _bill_code(entity, code="400", *, active=True, default=False):

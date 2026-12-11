@@ -276,7 +276,7 @@ own (Accounting Setup, above) needs only its business answers; otherwise Petty C
 plus daily closing's accounts (four for a company banking all its sales, else five; the
 discrepancy bank follows petty cash) -> step 6, Account Code (2026-11-11: step 4 no longer maps
 them), and the director, discrepancy and (with
-cash sales only) cash-sale contacts -> step 7, read from `entity_pettycash_settings` (2026-11-11); Payment Request needs Xero plus at least one ticked bill account code (no default code since
+cash sales only) cash-sale contacts -> step 7, read from `entity_pettycash_settings` (2026-11-11); with Petty Cash on (either way), each ticked Electronic Payment / Delivery sales account needs at least one method -> step 5, "Add at least one payment method, or untick Sales - Electronic Payment." / "Add at least one delivery method, or untick Sales - Delivery." (`sales_methods.missing_methods`, the user 2026-12-11; `POST /sales-methods` itself still takes an empty list, so step 5's Save & Exit keeps a draft); Payment Request needs Xero plus at least one ticked bill account code (no default code since
 2026-11-18). Anything missing is a 409 `{"error", "missing": [{"step",
 "message"}]}` and the company stays `onboarding` - All Set lists each with a way back to its
 step. Then a company still `onboarding` flips to `connected` (a Xero
