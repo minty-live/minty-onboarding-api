@@ -119,6 +119,10 @@ def dial_codes(request):
     }
 
 
+# country_info.display_order's default: a row left there is in the alphabetical tail.
+DEFAULT_DISPLAY_ORDER = 999
+
+
 @public_router.get("/countries")
 def countries(request):
     """Country registry for the Step 1 dropdown.
@@ -134,12 +138,16 @@ def countries(request):
     Only ACTIVE countries: where Minty is offered (the user, 2026-12-09: not where GDPR or a
     GDPR-like law applies). ``phone_code`` (``"+852"``, ``""`` for a row without one) is kept for
     older wizards; the Phone Number picker reads ``/dial-codes``, every country's. ``currency_id``
-    is the country's own currency (or null): picking the country preselects it.
+    is the country's own currency (or null): picking the country preselects it. ``suggested`` marks
+    a row floated above the tail (``display_order`` below the default): step 1 draws a line under
+    the last one (the user, 2026-12-11).
     """
     rows = (
         CountryInfo.objects.filter(is_active=True)
         .order_by("display_order", "country_name_en")
-        .values_list("country_code", "country_name_en", "phone_code", "currency_id")
+        .values_list(
+            "country_code", "country_name_en", "phone_code", "currency_id", "display_order"
+        )
     )
     return {
         "countries": [
@@ -150,8 +158,9 @@ def countries(request):
                 "phone_code": (phone_code or "").strip(),
                 # The country's currency: picking the country preselects it in step 1.
                 "currency_id": str(currency) if currency else None,
+                "suggested": order < DEFAULT_DISPLAY_ORDER,
             }
-            for code, name, phone_code, currency in rows
+            for code, name, phone_code, currency, order in rows
         ]
     }
 

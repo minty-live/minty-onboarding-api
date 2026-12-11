@@ -94,6 +94,18 @@ def test_countries_order_by_display_order_then_name(client, countries):
 
 
 @pytest.mark.django_db
+def test_countries_mark_the_suggested_ones(client, countries):
+    """A row floated by display_order (below the 999 default) is ``suggested``: step 1 draws a
+    line under the last one, between them and the alphabetical tail (the user, 2026-12-11)."""
+    rows = client.get(COUNTRIES).json()["countries"]
+    assert {c["country_code"]: c["suggested"] for c in rows} == {
+        "HK": True,
+        "AF": False,
+        "AU": False,
+    }
+
+
+@pytest.mark.django_db
 def test_country_id_duplicates_the_code(client, countries):
     """The PK is the alpha-2 code, so both keys carry it.
 

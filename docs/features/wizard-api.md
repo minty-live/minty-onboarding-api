@@ -17,7 +17,8 @@ the registries Step 1 needs (`currency_info`, `country_info`), read from the dat
 currency carries `decimal_places` (Step 5 types the opening balance in it; JPY is 0) and each
 country its own `currency_id` (or null), which Step 1 preselects when the country is picked.
 `GET /countries` lists only the ACTIVE countries, HK, SG, KR, AU, US first (`display_order` 1-5),
-then A-Z. **Not offered where GDPR or a GDPR-like law applies** (the user, 2026-12-09): the EU 27, Iceland, Liechtenstein, Norway, the EU's own-code territories (GF GP MQ RE YT MF AX), the UK, Gibraltar, Jersey, Guernsey, the Isle of Man and Switzerland - 43 `country_info` rows with `is_active` false (minty-db patch `2026-12-09_country_availability.sql`; the rehearsal's 03 check R20 and `pettycashv3_data_post_build.sql` keep it after a rebuild). `GET /dial-codes` (2026-12-09) is every country's dial code, active or not,
+then A-Z; each row's `suggested` is true below the 999 default, and Step 1 draws a line under the
+last suggested one (the user, 2026-12-11). **Not offered where GDPR or a GDPR-like law applies** (the user, 2026-12-09): the EU 27, Iceland, Liechtenstein, Norway, the EU's own-code territories (GF GP MQ RE YT MF AX), the UK, Gibraltar, Jersey, Guernsey, the Isle of Man and Switzerland - 43 `country_info` rows with `is_active` false (minty-db patch `2026-12-09_country_availability.sql`; the rehearsal's 03 check R20 and `pettycashv3_data_post_build.sql` keep it after a rebuild). `GET /dial-codes` (2026-12-09) is every country's dial code, active or not,
 for the phone picker: a phone number is not where the business is. Create and update refuse an
 inactive country with a 400 "Minty isn't available in that country yet." (`COUNTRY_UNAVAILABLE`);
 a company already in one may send its own country back.
