@@ -281,7 +281,7 @@ cash sales only) cash-sale contacts -> step 7, read from `entity_pettycash_setti
 "message"}]}` and the company stays `onboarding` - All Set lists each with a way back to its
 step. Then a company still `onboarding` flips to `connected` (a Xero
 org is linked) or `disconnected`; then **every** finalize calls the subscription API's
-`POST /api/onboarding/trials/start {entity_id}`, so a retry reaches it. A non-200 answer fails
+`POST /api/onboarding/trials/start {entity_id}`, so a retry reaches it. A non-200 answer fails Since 2026-12-12 (the owner; per-module activation in minty-subscription-api) the trials it starts are CONFIRMED to continue only when billing was authorised (card saved + `/billing/authorize`); a later `/billing/authorize` confirms them then. Saving a card alone confirms nothing.
 finalize with that service's own status and `error` sentence (the company stays live; the
 wizard's Try again redoes the trial start); success is `{"status": "success", "trial_end":
 iso | null}`. Both halves are idempotent. Flask's `/api/onboarding/finalize` no longer exists.
