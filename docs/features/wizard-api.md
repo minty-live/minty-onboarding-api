@@ -122,12 +122,14 @@ account shares it. Blank means the payer's own address is used instead.
   with 409 once the company has any report, a draft included (the user, 2026-12-11; was
   "posted" only - one rule with minty-petty-cash-api and the hub's Petty Cash Settings, checked
   on the locked settings row): "Your first report has already started, so the opening balance
-  can't change."; a future date, a negative or non-numeric amount, an
+  can't change."; a negative or non-numeric amount, an
   amount finer than the currency's `decimal_places`, or a company with no currency yet is
   400. A **blank amount is refused, not saved as 0** (2026-10-26): no amount key, `null`, `""`
   or whitespace is 400 `"The opening balance is still empty. Add the amount to continue."`
   (the wizard skips the call while its field is blank). Flask's fallback (`save_opening_balance`) does the same.
-  A save also clears `opening_skipped_at`.
+  A save also clears `opening_skipped_at`. **A date still to come is taken** (the user,
+  2026-12-12; was a 400): Minty's first report is the start date's and no other day's, so it opens
+  on that day (minty-petty-cash-api enforces it).
 - `POST /opening-balance/skip` (2026-11-26, the user) — step 5's "Skip for now": the balance stays
   **not set** (`opening_balance` / `start_date` NULL, never 0) and `entity_pettycash_settings.opening_skipped_at`
   (minty-db v0.20) records the skip, under a row lock. `{skipped: true}`; a company that already has

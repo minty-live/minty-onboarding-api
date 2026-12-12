@@ -49,11 +49,11 @@ plans_router = Router(auth=OnboardingBearerAuth())
 
 @public_router.get("/server-time")
 def server_time(request):
-    """Server-authoritative "today", so the date picker caps at the user's midnight.
+    """Server-authoritative "today": the date pickers' default day.
 
-    The wizard's date fields must not allow a future date, and "future" has to mean
-    future where the USER is -- a browser in another timezone would otherwise disagree
-    with the server about what day it is and let a tomorrow through.
+    "Today" has to mean today where the USER is -- a browser in another timezone would
+    otherwise disagree with the server about what day it is. The opening balance's start
+    date may be after it (the user, 2026-12-12).
 
     Asia/Hong_Kong, matching Minty's hardcoded tz (models/db.py, bootstrap.py). This is
     the one display-timezone decision in the service; storage stays UTC.

@@ -1859,7 +1859,7 @@
     },
     "/api/onboarding/server-time": {
       "get": {
-        "description": "Server-authoritative \"today\", so the date picker caps at the user's midnight.\n\nThe wizard's date fields must not allow a future date, and \"future\" has to mean\nfuture where the USER is -- a browser in another timezone would otherwise disagree\nwith the server about what day it is and let a tomorrow through.\n\nAsia/Hong_Kong, matching Minty's hardcoded tz (models/db.py, bootstrap.py). This is\nthe one display-timezone decision in the service; storage stays UTC.",
+        "description": "Server-authoritative \"today\": the date pickers' default day.\n\n\"Today\" has to mean today where the USER is -- a browser in another timezone would\notherwise disagree with the server about what day it is. The opening balance's start\ndate may be after it (the user, 2026-12-12).\n\nAsia/Hong_Kong, matching Minty's hardcoded tz (models/db.py, bootstrap.py). This is\nthe one display-timezone decision in the service; storage stays UTC.",
         "operationId": "onboarding_api_reference_server_time",
         "parameters": [],
         "responses": {

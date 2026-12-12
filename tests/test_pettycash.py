@@ -424,17 +424,17 @@ def test_once_any_report_exists_it_is_409(client, auth, entity, status):
 
 
 @pytest.mark.django_db
-def test_a_future_date_is_refused(client, auth, entity):
-    tomorrow = (date.today() + timedelta(days=1)).isoformat()
+def test_a_future_date_is_taken(client, auth, entity):
+    """The user, 2026-12-12: a start date still to come is allowed - the first report opens on it."""
+    later = date.today() + timedelta(days=5)
     resp = post_json(
         client,
         auth,
         OPENING,
-        {"entity_id": entity.id, "opening_date": tomorrow, "cash_addition": 10},
+        {"entity_id": entity.id, "opening_date": later.isoformat(), "cash_addition": 10},
     )
-    assert resp.status_code == 400
-    assert "future" in resp.json()["error"]
-    assert _settings(entity) is None
+    assert resp.status_code == 200, resp.json()
+    assert _settings(entity).start_date == later
 
 
 @pytest.mark.django_db

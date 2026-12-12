@@ -33,19 +33,17 @@ company's first petty cash report asks for it (petty-cash-api ``PUT /opening-bal
 ``opening_skipped_at`` remembers the skip so the wizard resumes past step 5; a skip never clears
 a saved balance, and a saved balance clears the mark.
 
-NO SEVEN-DAY WINDOW
+NO WINDOW
 
-A user can pick any past date. Only future dates are refused, and that boundary is Hong Kong
-midnight rather than UTC -- otherwise a user in the evening is refused a date they are
-already living in.
+A user can pick any date - a past one, or one still to come (the user, 2026-12-12: the first
+petty cash report is the start date's and no other day's, so a later start date simply opens the
+first report on that day; petty-cash-api enforces it).
 """
 
 import logging
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
-from zoneinfo import ZoneInfo
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 from minty_db.models import CurrencyInfo, Entity, EntityPettycashSettings, Report
@@ -95,13 +93,6 @@ def save_opening_balance(user_id, entity_id: str, start_date, amount) -> dict:
         raise AccessDeniedError("Access denied")
 
     start = _parse_date(start_date)
-
-    # Hong Kong midnight, not UTC -- see the module header.
-    today_local = datetime.now(ZoneInfo(settings.DISPLAY_TIMEZONE)).date()
-    if start > today_local:
-        raise OnboardingValidationError(
-            f"Start date cannot be in the future. You can only choose dates up to {today_local}."
-        )
 
     # The amount is cash in a currency, and the first report counts it in that currency's
     # denominations (cash_info) - so there is no opening balance without one.
