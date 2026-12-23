@@ -47,6 +47,14 @@ requires_postgres = pytest.mark.skipif(
 )
 
 
+def typed(entity, business="other"):
+    """The business type saved, as step 4 asks it before the way of working (the user, 2026-12-21:
+    set_mode refuses without it, and a live company must have one)."""
+    Entity.objects.filter(id=entity.id).update(business_type=business)
+    entity.refresh_from_db()
+    return entity
+
+
 def make_token(user_id, *, scope="onboarding", minutes=60, key=None, **claims):
     """A JWT shaped exactly like the one Flask mints.
 

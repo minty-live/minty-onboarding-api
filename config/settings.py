@@ -3,6 +3,7 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
+from minty_shared.config import app_env
 from minty_shared.logctx import logging_config
 
 from config.dburl import database_url, parse_database_url
@@ -18,7 +19,9 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 _DEFAULT_SECRET_KEY = "change-me-in-production"
 SECRET_KEY = os.environ.get("SECRET_KEY", _DEFAULT_SECRET_KEY)
 # development | production. Anything else, or unset, is production.
-APP_ENV = os.environ.get("APP_ENV", "production").strip().lower()
+# APP_ENV: development (local only), staging (every hosted service that is not production) or
+# production (the default); anything else refuses to boot (the user, 2026-12-22). Debug is local only.
+APP_ENV = app_env()
 DEBUG = APP_ENV == "development"
 
 # REFUSE TO BOOT WITH THE PLACEHOLDER KEY OUTSIDE DEVELOPMENT. On 2026-09-14 the production
@@ -52,9 +55,13 @@ INSTALLED_APPS = [
 # `migrate` from ever touching them, and lets a SQLite test run build the tables from the models.
 MIGRATION_MODULES = {"minty_db": None}
 
+#: The ``service`` on this API's api_error / job_error rows in ui_event (minty_shared.django.ui_events).
+MINTY_UI_EVENT_SERVICE = "onboarding-api"
+
 MIDDLEWARE = [
     "corsheaders.middleware.CorsMiddleware",
     "core.middleware.RequestLoggingMiddleware",
+    "minty_shared.django.ui_events.ApiErrorEventMiddleware",  # api_error rows in ui_event
     "django.middleware.common.CommonMiddleware",
 ]
 
@@ -82,6 +89,8 @@ CORS_ALLOW_HEADERS = [
     "content-type",
     "accept",
     "origin",
+    "x-minty-session",  # the tab id on api_error rows (ui_event)
+    "x-request-id",  # the front end's id for this call, on its error rows (ui_event)
 ]
 
 ROOT_URLCONF = "config.urls"

@@ -144,7 +144,8 @@ def test_the_lists_come_live_from_xero_sorted_and_without_system_accounts(client
     assert body["expense_codes"] == [{"code": "400", "name": "Advertising"}, {"code": "404", "name": "Bank Fees"}]
     assert body["contacts"] == [{"id": "c-2", "label": "Zeta Supplies"}, {"id": "c-1", "label": "Alpha"}]
     assert (body["selected_codes"], body["default_all"]) == ([], True)
-    assert body["mapping_defaults"] == dict.fromkeys(("pettycash", "deposit", "director", "cash_sale", "discrepancy"))
+    assert body["mapping_defaults"] == dict.fromkeys(("pettycash", "deposit", "addition", "director", "cash_sale",
+                                                     "discrepancy"))
     assert ("GET", "Accounts", {"where": 'Status=="ACTIVE"', "order": "Code"}) in xero.calls
 
 
@@ -214,6 +215,43 @@ def test_the_mapping_and_codes_are_saved_after_a_sync(client, auth, connected, x
 
 
 @pytest.mark.django_db
+def test_cash_is_added_from_its_own_bank_apart_from_the_deposit_bank(client, auth, connected, xero):
+    """2026-12-21 (the user): the bank cash is added from and the bank it is deposited into can be
+    different; the read gives the saved one back."""
+    bank, deposit, adv = stored(connected, "a-bank1", "a-bank2", "a-adv")
+    cash = AccountInfo.objects.create(entity_id=connected.id, xero_account_id="a-bank3", xero_code="092",
+                                      name="Cash Withdrawals", type="BANK", status="ACTIVE")
+    resp = post(client, auth, CODES, {"entity_id": connected.id, "expense_codes": ["400"],
+                                      "mapping": {"pettycash": "a-bank1", "deposit": "a-bank2",
+                                                  "addition": "a-bank3"}})
+
+    assert resp.status_code == 200, resp.json()
+    row = EntityPettycashSettings.objects.get(entity_id=connected.id)
+    assert (row.bank_account_id, row.cash_addition_bank_account_id) == (deposit.id, cash.id)
+    assert client.get(CODES, {"entity_id": connected.id}, **auth).json()["mapping_defaults"]["addition"] == "a-bank3"
+
+
+@pytest.mark.django_db
+def test_with_no_cash_addition_bank_sent_it_follows_the_deposit_bank_once(client, auth, connected, xero):
+    """An older page sends no ``addition``: a company with none yet takes the deposit bank (minty-db's
+    patch did the same for every company); one already chosen is kept."""
+    stored(connected, "a-bank1", "a-bank2", "a-adv")
+    rows = {a.xero_account_id: a.id for a in AccountInfo.objects.filter(entity_id=connected.id)}
+    body = {"entity_id": connected.id, "expense_codes": ["400"],
+            "mapping": {"pettycash": "a-bank1", "deposit": "a-bank2"}}
+
+    assert post(client, auth, CODES, body).status_code == 200
+    row = EntityPettycashSettings.objects.get(entity_id=connected.id)
+    assert row.cash_addition_bank_account_id == rows["a-bank2"]
+
+    other = AccountInfo.objects.create(entity_id=connected.id, xero_account_id="a-bank3", name="Cash", type="BANK",
+                                       status="ACTIVE")
+    EntityPettycashSettings.objects.filter(entity_id=connected.id).update(cash_addition_bank_account_id=other.id)
+    assert post(client, auth, CODES, body).status_code == 200
+    assert EntityPettycashSettings.objects.get(entity_id=connected.id).cash_addition_bank_account_id == other.id
+
+
+@pytest.mark.django_db
 def test_an_absent_key_is_kept_and_an_empty_one_cleared(client, auth, connected, xero):
     bank, deposit, loan, adv = stored(connected, "a-bank1", "a-bank2", "a-loan", "a-adv")
     EntityPettycashSettings.objects.create(entity_id=connected.id, pettycash_account_id=bank.id,
@@ -235,6 +273,8 @@ def test_an_absent_key_is_kept_and_an_empty_one_cleared(client, auth, connected,
     ({"expense_codes": []}, "Pick at least one account code."),
     ({"expense_codes": ["400"], "mapping": {"pettycash": "a-bank1", "deposit": "a-bank1"}},
      "Petty Cash Account and Deposit Bank Account cannot be the same."),
+    ({"expense_codes": ["400"], "mapping": {"pettycash": "a-bank1", "deposit": "a-bank2", "addition": "a-bank1"}},
+     "Petty Cash Account and Cash Addition Bank Account cannot be the same."),
 ])
 def test_a_save_that_does_not_add_up_is_refused(client, auth, connected, xero, body, error):
     stored(connected, "a-adv")
@@ -374,7 +414,7 @@ def test_the_bill_codes_save_keeps_one_and_leaves_the_default_alone(client, auth
 @pytest.mark.django_db
 def test_a_disconnect_that_kept_the_organisation_is_not_connected(client, auth, connected, xero):
     """A disconnect keeps the organisation (2026-11-10): the bill codes say so, with no sync asked."""
-    Entity.objects.filter(id=connected.id).update(status="disconnected")
+    Entity.objects.filter(id=connected.id).update(status="disconnected", business_type="other")
     read = client.get(BILLS, {"entity_id": connected.id}, **auth)
     assert (read.status_code, read.json()["connected"]) == (409, False)
     saved = post(client, auth, BILLS, {"entity_id": connected.id, "selected_codes": ["400"]})

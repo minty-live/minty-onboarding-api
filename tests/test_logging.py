@@ -16,7 +16,7 @@ from minty_shared import logctx
 from core import minty_client, permissions, xero_tokens
 from core.exceptions import AccessDeniedError
 
-HEX8 = re.compile(r"[0-9a-f]{8}")
+HEX32 = re.compile(r"[0-9a-f]{32}")  # a new trace is a UUID's 32 hex digits (minty-shared v0.39)
 
 
 class _Capture(logging.Handler):
@@ -64,7 +64,7 @@ def test_well_formed_trace_is_kept_and_echoed(client, lines):
 def test_a_missing_or_malformed_trace_is_replaced(client, lines, incoming):
     headers = {"HTTP_X_REQUEST_ID": incoming} if incoming is not None else {}
     res = client.get("/health", **headers)
-    assert HEX8.fullmatch(res["X-Request-ID"])
+    assert HEX32.fullmatch(res["X-Request-ID"])
     assert _access(lines).trace == res["X-Request-ID"]
 
 

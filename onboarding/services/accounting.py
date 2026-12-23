@@ -62,7 +62,25 @@ DENIED = {"error": "Access denied"}
 NOT_FOUND = {"error": "Entity not found"}
 
 MODES = ("minty", "xero")
-BUSINESS_TYPES = ("fnb", "retail", "service", "general")
+#: The four template sets, and "other" = "None of these" (minty-db v0.37; it was NULL). The type is
+#: required, asked before 4.1 (the user, 2026-12-21); NULL only while it hasn't been asked yet.
+TEMPLATE_SETS = ("fnb", "retail", "service", "general")
+BUSINESS_TYPES = (*TEMPLATE_SETS, "other")
+NO_BUSINESS_TYPE = "Choose what best describes your business."
+BUSINESS_FIRST = "Choose what best describes your business first."
+
+
+def template_set(entity: Entity) -> str:
+    """The template set a company's accounts come from: its business type, or General for "None of
+    these" (and for a company with no type)."""
+    return entity.business_type if entity.business_type in TEMPLATE_SETS else "general"
+
+
+def none_of_these(entity: Entity) -> bool:
+    """ "None of these" with the cash question answered (owner, 2026-11-18: only Sales - Cash until
+    chosen). NULL counts too, as it did before v0.37 (a company mid-onboarding then). A company from
+    before the questions (its type backfilled to 'other', no cash answer) keeps both lists."""
+    return entity.business_type in ("other", None) and entity.uses_sales_cash is not None
 
 #: The account lists of 4.3 and 4.4, by Minty account type.
 KINDS = {
@@ -187,13 +205,11 @@ def sales_ticks(entity: Entity) -> dict:
     Electronic only (its one Non-cash list)."""
     from onboarding.services.sales_methods import NON_CASH_BUSINESSES
 
-    # "None of these" (no type, the question answered): only Sales - Cash until chosen (owner,
-    # 2026-11-18). A company from before the questions (no answer either) keeps both lists.
-    none_of_these = entity.business_type is None and entity.uses_sales_cash is not None
-    delivery_by_type = entity.business_type not in NON_CASH_BUSINESSES and not none_of_these
+    unlisted = none_of_these(entity)
+    delivery_by_type = entity.business_type not in NON_CASH_BUSINESSES and not unlisted
     return {
         "sells_cash": entity.uses_sales_cash is not False,
-        "sells_electronic": (not none_of_these) if entity.sells_electronic is None else entity.sells_electronic,
+        "sells_electronic": (not unlisted) if entity.sells_electronic is None else entity.sells_electronic,
         "sells_delivery": delivery_by_type if entity.sells_delivery is None else entity.sells_delivery,
         "sales_chosen": entity.sells_electronic is not None and entity.sells_delivery is not None,
     }
@@ -204,7 +220,9 @@ def answers(entity: Entity) -> dict:
         "mode": entity.setup_mode,
         "business_type": entity.business_type,
         "uses_sales_cash": entity.uses_sales_cash,
-        "business_answered": entity.uses_sales_cash is not None,
+        # the business type is the question (asked before 4.1 since 2026-12-21); the cash answer
+        # comes with it
+        "business_answered": entity.business_type is not None,
         **sales_ticks(entity),
     }
 
@@ -220,19 +238,22 @@ def setup(user_id, entity_id) -> tuple[dict, int]:
     accounts = list(_active(entity_id).order_by("code", "name"))
     used = _used_ids(entity_id)
     held = _held(entity_id, (a.id for a in accounts if a.source == "template"))
+    settings = _settings(entity_id)
+    # daily closing's accounts: no edit, remove or untick on 4.3 / 4.4 (the user, 2026-12-22)
+    in_use = {getattr(settings, c) for c in SETTINGS_COLUMNS} - {None} if settings else set()
     lists = {
         kind: [
             {
                 **_row(a, used=not a.xero_account_id or a.id in used),
                 # what Revert would take out: an Auto Fill row nothing uses yet
                 "auto_filled": a.source == "template" and a.id not in held,
+                "kept": a.id in in_use,
             }
             for a in accounts
             if a.account_type in types and not a.is_system
         ]
         for kind, types in KINDS.items()
     }
-    settings = _settings(entity_id)
     by_id = {a.id: a for a in accounts}
     slots = {}
     for role in _slot_roles(entity):
@@ -260,7 +281,8 @@ def setup(user_id, entity_id) -> tuple[dict, int]:
 
 
 def set_mode(user_id, entity_id, mode) -> tuple[dict, int]:
-    """4.1: how Minty keeps the books - ``minty`` (on its own) or ``xero``."""
+    """4.1: how Minty keeps the books - ``minty`` (on its own) or ``xero``. Asked after the business
+    type (the user, 2026-12-21), so choosing Minty adds the business type's accounts then."""
     if not has_permission_by_user_id(user_id, Permission.COA_UPDATE, entity_id):
         return DENIED, 403
     if mode not in MODES:
@@ -271,6 +293,8 @@ def set_mode(user_id, entity_id, mode) -> tuple[dict, int]:
     entity = _entity(entity_id)
     if entity is None:
         return NOT_FOUND, 404
+    if entity.business_type is None:
+        return {"error": BUSINESS_FIRST}, 409
     if mode == "minty" and entity.xero_org_id:
         return {
             "error": "This entity is connected to Xero. Disconnect Xero first to use Minty on its own."
@@ -283,8 +307,20 @@ def set_mode(user_id, entity_id, mode) -> tuple[dict, int]:
         if entity.setup_mode != mode:
             entity.setup_mode = mode
             entity.save(update_fields=["setup_mode"])
-            logger.info("accounting: entity %s set up with %s", entity_id, mode)
+            added = _minty_path_accounts(user_id, entity)
+            logger.info("accounting: entity %s set up with %s (%s accounts added)", entity_id, mode, added)
     return answers(entity), 200
+
+
+def _minty_path_accounts(user_id, entity: Entity) -> int:
+    """On the Minty path, the business type's accounts: the shared system rows (hidden), the set's
+    ticked sales rows and each ticked sales account's code. Nothing on the Xero path."""
+    if entity.setup_mode != "minty":
+        return 0
+    added = _add_shared_rows(user_id, entity)
+    added += _sales_from_set(user_id, entity)
+    _link_sale_codes(user_id, entity)
+    return added
 
 
 #: Switching to Xero once Minty's accounts carry reports or bills (they are never deleted).
@@ -349,14 +385,15 @@ def _slot_roles(entity: Entity) -> list[str]:
 
 
 def set_business(user_id, entity_id, business_type, uses_sales_cash) -> tuple[dict, int]:
-    """4.2: the business type (empty = "None of these") and the cash question ("Not sure" arrives as
-    true). On the Minty path the shared system accounts are added then, hidden: the company starts
-    with them, and its lists stay empty until Auto Fill or its own accounts."""
+    """The business type (required, asked before 4.1 since 2026-12-21; ``other`` = "None of these")
+    and the cash question ("Not sure" arrives as true). On the Minty path (a type changed after 4.1)
+    the shared system accounts are added then, hidden, with the set's sales accounts: the company
+    starts with them, and its lists stay empty until Auto Fill or its own accounts."""
     if not has_permission_by_user_id(user_id, Permission.COA_UPDATE, entity_id):
         return DENIED, 403
     fields = {}
-    if business_type not in (*BUSINESS_TYPES, None, ""):
-        fields["business_type"] = "Choose what best describes your business."
+    if business_type not in BUSINESS_TYPES:
+        fields["business_type"] = NO_BUSINESS_TYPE
     if not isinstance(uses_sales_cash, bool):
         fields["uses_sales_cash"] = "Choose how you handle cash sales to continue."
     if fields:
@@ -365,14 +402,11 @@ def set_business(user_id, entity_id, business_type, uses_sales_cash) -> tuple[di
     if entity is None:
         return NOT_FOUND, 404
     with transaction.atomic():
-        entity.business_type = business_type or None
+        entity.business_type = business_type
         entity.uses_sales_cash = uses_sales_cash
         entity.save(update_fields=["business_type", "uses_sales_cash"])
         _cash_method(entity.id, uses_sales_cash)
-        added = _add_shared_rows(user_id, entity) if entity.setup_mode == "minty" else 0
-        if entity.setup_mode == "minty":
-            added += _sales_from_set(user_id, entity)
-            _link_sale_codes(user_id, entity)
+        added = _minty_path_accounts(user_id, entity)
     logger.info(
         "accounting: entity %s answered business=%s cash=%s (%s system accounts added)",
         entity_id,
@@ -389,9 +423,12 @@ NO_SALES_ACCOUNT = "No sales account is ticked yet. Tick at least one to continu
 #: the accounting team's sheet: Electronic Payment is 4001 Credit Card Sales; Delivery is 4002 Online
 #: Sales, or 4004 Delivery Sales first for a general business. A sheet with neither (a service
 #: business has no delivery account) links none: Settings' Account mapping picks one.
+#: Each sales tick's code in the accounting team's chart (14 Dec 2026; was 4001 / 4002 / 4004 until
+#: 2026-12-21): Electronic Payment = 4012 Credit Card Sales; Delivery = 4013 Delivery sales (F&B),
+#: else 4014 Sales - others (General) - retail and service have neither, so they link none.
 SALE_CODES = {
-    "electronic": ("electronic_sale_account_id", {"": ("4001",)}),
-    "delivery": ("delivery_sale_account_id", {"": ("4002",), "general": ("4004", "4002")}),
+    "electronic": ("electronic_sale_account_id", {"": ("4012",)}),
+    "delivery": ("delivery_sale_account_id", {"": ("4013", "4014")}),
 }
 
 
@@ -465,8 +502,8 @@ def set_sales_accounts(user_id, entity_id, cash, electronic, delivery) -> tuple[
 
 def _templates(entity: Entity):
     """The template rows that reach this company: its country (or every country), its set, and the
-    rows shared by every set. "None of these" (no business type) reaches the General set."""
-    business = entity.business_type or "general"
+    rows shared by every set. "None of these" ('other') reaches the General set."""
+    business = template_set(entity)
     cash = True if entity.uses_sales_cash is None else entity.uses_sales_cash
     return (
         AccountTemplate.objects.filter(
@@ -521,7 +558,7 @@ def autofill_options(user_id, entity_id, kind) -> tuple[dict, int]:
     rows = [t for t in _templates(entity) if t.type in KINDS[kind] and not t.is_system]
     return {
         "kind": kind,
-        "based_on": entity.business_type or "general",
+        "based_on": template_set(entity),
         "options": [
             {
                 "template_id": str(t.id),
@@ -573,7 +610,7 @@ def apply_autofill(user_id, entity_id, kind, template_ids) -> tuple[dict, int]:
 
 
 #: ``entity_pettycash_settings``' account columns: daily closing's five and the discrepancy bank.
-SETTINGS_COLUMNS = [c for c, _t in SLOTS.values()] + ["discrepancy_bank_account_id"]
+SETTINGS_COLUMNS = [c for c, _t in SLOTS.values()] + ["discrepancy_bank_account_id", "cash_addition_bank_account_id"]
 
 
 #: A used account is never deleted (owner, 2026-11-18): it stays, and the delete is refused.
@@ -589,6 +626,7 @@ def _slot_filter(account_id) -> Q:
         | Q(discrepancy_account_id=account_id)
         | Q(director_account_id=account_id)
         | Q(discrepancy_bank_account_id=account_id)
+        | Q(cash_addition_bank_account_id=account_id)
         | Q(electronic_sale_account_id=account_id)
         | Q(delivery_sale_account_id=account_id)
     )
@@ -799,8 +837,13 @@ def _assign(entity_id, role, account: AccountInfo | None) -> dict:
     other = {"petty_cash": "bank", "bank": "petty_cash"}.get(role)
     if account is not None and other and getattr(settings, SLOTS[other][0]) == account.id:
         return {"account_id": SAME_BANK}
+    follows = role == "bank" and settings.cash_addition_bank_account_id in (None, settings.bank_account_id)
     setattr(settings, column, account.id if account else None)
     fields = [column.removesuffix("_id")]
+    if follows:
+        # Cash is added from the deposit bank until Petty Cash Settings chooses another (2026-12-21).
+        settings.cash_addition_bank_account_id = settings.bank_account_id
+        fields.append("cash_addition_bank_account")
     if role == "petty_cash":
         # A cash difference settles against the float itself: the old step 6 set both, and Petty
         # Cash and finalize still read the discrepancy bank (2026-11-11).
@@ -932,7 +975,7 @@ def _apply_update(entity: Entity, account: AccountInfo, clean: dict) -> None:
     mark_offline_change(entity, account)
     if not account.is_system:
         _old_rows(account, entity, previous_code=previous)
-    for column, types in SLOTS.values():
+    for column, types in [*SLOTS.values(), ("cash_addition_bank_account_id", SLOTS["bank"][1])]:
         if account.account_type not in types:
             EntityPettycashSettings.objects.filter(entity_id=entity.id, **{column: account.id}).update(
                 **{column: None}

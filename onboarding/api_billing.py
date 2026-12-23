@@ -128,6 +128,13 @@ def post_billing_authorize(request, payload: dict = Body(default={})):
     return subscription_client.proxy(request, "/api/onboarding/billing/authorize", json=payload)
 
 
+@billing_router.post("/billing/withdraw")
+def post_billing_withdraw(request, payload: dict = Body(default={})):
+    """Step 2's Remove on the card (2026-12-21): takes this company off the payer's card, undoing
+    ``/billing/authorize`` -- the trials lapse at their end. The card and its account stay."""
+    return subscription_client.proxy(request, "/api/onboarding/billing/withdraw", json=payload)
+
+
 # --- Finishing, and disconnecting -----------------------------------------------------
 def setup_gaps(entity) -> list[dict]:
     """What the company's chosen modules still need before it can go live, as
@@ -139,7 +146,12 @@ def setup_gaps(entity) -> list[dict]:
     (if one is set) that is ticked. Read from ``entity_setup_summary`` (a Postgres view) and,
     for the default code, ``entity_bill_account_xero``; only when a module is on - a company
     with none has nothing to check.
+
+    Every company needs its business type, modules or not (the user, 2026-12-21; the database's
+    ck_entities_business_type_live refuses a live company without one).
     """
+    if entity.business_type is None:
+        return [{"step": 4, "message": accounting.NO_BUSINESS_TYPE}]
     if not EntityFunctionMap.objects.filter(entity_id=entity.id, is_enabled=True).exists():
         return []
     setup = state_service.setup_summary(entity.id)

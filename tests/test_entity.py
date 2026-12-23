@@ -136,7 +136,8 @@ def test_create_accepts_the_legacy_name_key(client, auth, countries, currencies,
 
 def _own(user, name, status="disconnected"):
     """A company called ``name`` that ``user`` already belongs to."""
-    company = Entity.objects.create(id=str(uuid.uuid4()), name=name, status=status)
+    company = Entity.objects.create(id=str(uuid.uuid4()), name=name, status=status,
+                                    business_type=None if status == "onboarding" else "other")
     UserEntity.objects.create(user_id=user.id, entity_id=company.id, role="admin", approved=True)
     return company
 
@@ -214,7 +215,7 @@ def test_idempotency_does_not_match_a_finalized_company(
     If it matched a finalized company, re-submitting Step 1 would silently rebind the wizard
     to a live company and start editing it. The answer is a new company of the same name.
     """
-    live = Entity.objects.create(id=str(uuid.uuid4()), name="Live Co", status="disconnected")
+    live = Entity.objects.create(id=str(uuid.uuid4()), name="Live Co", status="disconnected", business_type="other")
     UserEntity.objects.create(user_id=user.id, entity_id=live.id, role="admin")
     resp = post_create(client, auth, entity_name="Live Co", **STEP1)
     assert resp.status_code == 201
@@ -748,6 +749,7 @@ LOCKED = (
 def _linked(entity, currency, status="onboarding"):
     entity.xero_org_id = str(uuid.uuid4())
     entity.status = status
+    entity.business_type = None if status == "onboarding" else "other"  # live: one (minty-db v0.37)
     entity.currency_id = currency.id
     entity.save()
 
@@ -802,6 +804,7 @@ def test_a_linked_company_s_country_change_keeps_its_currency(
 # ---------------------------------------------------------------------------
 def _live(entity, currency, status="disconnected"):
     entity.status = status
+    entity.business_type = entity.business_type or "other"  # a live company has one (minty-db v0.37)
     entity.currency_id = currency.id if currency else None
     entity.save()
 

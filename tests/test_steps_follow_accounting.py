@@ -27,7 +27,7 @@ from minty_db.models import (
 
 from core.exceptions import OnboardingValidationError
 from onboarding.services import accounting, sales_methods, state, xero_lists
-from tests.conftest import requires_postgres
+from tests.conftest import requires_postgres, typed
 
 BASE = "/api/onboarding/accounting"
 BILLS = "/api/onboarding/bill-codes"
@@ -47,6 +47,7 @@ def _save_bills(client, auth, entity, codes):
 
 @pytest.fixture
 def minty(client, auth, entity):
+    typed(entity)
     assert post(client, auth, BASE + "/mode", {"entity_id": str(entity.id), "mode": "minty"}).status_code == 200
     Entity.objects.filter(id=entity.id).update(business_type="retail", uses_sales_cash=False)
     entity.refresh_from_db()
@@ -69,7 +70,8 @@ def _xero(entity, code, name, account_type="expense", xero_type="EXPENSE"):
 
 @pytest.fixture
 def xero_company(entity, monkeypatch):
-    Entity.objects.filter(id=entity.id).update(setup_mode="xero", xero_org_id="org-1", uses_sales_cash=False)
+    Entity.objects.filter(id=entity.id).update(setup_mode="xero", xero_org_id="org-1", uses_sales_cash=False,
+                                                business_type="other")
     entity.refresh_from_db()
     rows = {
         "purchases": _xero(entity, "300", "Purchases", "direct_costs", "DIRECTCOSTS"),
@@ -189,6 +191,29 @@ def test_choosing_petty_cash_also_fills_the_discrepancy_bank(client, auth, minty
     assert settings.pettycash_account_id is None and settings.discrepancy_bank_account_id is None
 
 
+@pytest.mark.django_db
+def test_choosing_the_deposit_bank_also_fills_the_cash_addition_bank(client, auth, minty):
+    """2026-12-21 (the user): cash is added from its own bank, chosen in Petty Cash Settings; on the
+    Minty path it starts as the deposit bank and follows it until someone chooses another."""
+    bank = _own(minty, "1001", "Bank Account", "bank")
+    other = _own(minty, "1002", "Savings", "bank")
+    resp = post(client, auth, BASE + "/slots",
+                {"entity_id": str(minty.id), "role": "bank", "account_id": str(bank.id)})
+    assert resp.status_code == 200, resp.content
+    settings = EntityPettycashSettings.objects.get(entity_id=minty.id)
+    assert settings.bank_account_id == settings.cash_addition_bank_account_id == bank.id
+
+    post(client, auth, BASE + "/slots", {"entity_id": str(minty.id), "role": "bank", "account_id": str(other.id)})
+    settings.refresh_from_db()
+    assert settings.bank_account_id == settings.cash_addition_bank_account_id == other.id
+
+    # one chosen apart from the deposit bank stays where it is
+    EntityPettycashSettings.objects.filter(entity_id=minty.id).update(cash_addition_bank_account_id=bank.id)
+    post(client, auth, BASE + "/slots", {"entity_id": str(minty.id), "role": "bank", "account_id": None})
+    settings.refresh_from_db()
+    assert (settings.bank_account_id, settings.cash_addition_bank_account_id) == (None, bank.id)
+
+
 # ---- step 7: no cash-sale contact without cash sales -------------------------------------------
 
 
@@ -237,7 +262,9 @@ def test_a_minty_company_resumes_at_petty_cash_until_its_opening_balance_is_save
 def test_resume_reads_the_saved_opening_balance(user, minty, enable_module):
     enable_module(minty, "PETTY_CASH")
     assert state.get_onboarding_state(user.id, minty)["current_step"] == 5
-    EntityPettycashSettings.objects.create(entity_id=minty.id, start_date=datetime.date(2026, 11, 1))
+    # choosing Minty made the row (the type came first: its accounts were added then)
+    EntityPettycashSettings.objects.update_or_create(entity_id=minty.id,
+                                                     defaults={"start_date": datetime.date(2026, 11, 1)})
     assert state.get_onboarding_state(user.id, minty)["current_step"] == 3
 
 

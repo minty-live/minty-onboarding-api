@@ -42,3 +42,14 @@ it was. Tests: `tests/test_accounting_xero.py`.
 
 Tests: `tests/test_logging.py`. When you add a log call, keep ids the line already carries out of the message;
 a row id (`bill=…`, `link=…`) still belongs in it.
+
+## Error rows in `ui_event` (2026-12-22)
+
+Besides the log line, a failed request or job is a row in `pettycashv3.ui_event`, so errors can be
+read from the database alone (minty-accounts-api `docs/features/ui-events.md` is the whole design).
+`ApiErrorEventMiddleware` (`minty_shared.django.ui_events`, `MINTY_UI_EVENT_SERVICE = "onboarding-api"`)
+writes an `api_error` for every 5xx and every 4xx except 401 and 404, with the route template,
+the request id (`X-Request-ID`, read or made, echoed back; CORS allows it and `X-Minty-Session`),
+the scrubbed first line of the error and who asked. `job_error` rows: none yet. A row that cannot be
+written is one ERROR line and never changes the answer; more than 20 a minute for one failure are
+folded into the next minute's `props.repeat_count`. Tests: `tests/test_ui_events.py`.

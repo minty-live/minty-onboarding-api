@@ -540,7 +540,7 @@
     },
     "/api/onboarding/accounting/business": {
       "post": {
-        "description": "4.2 - ``{entity_id, business_type: \"fnb\" | \"retail\" | \"service\" | \"general\" | null,\nuses_sales_cash: bool}`` (null business type = \"None of these\"; \"Not sure\" sends true).",
+        "description": "The business type, asked before 4.1 - ``{entity_id, business_type: \"fnb\" | \"retail\" |\n\"service\" | \"general\" | \"other\", uses_sales_cash: bool}`` (required; \"other\" = \"None of these\",\n2026-12-21; \"Not sure\" sends true).",
         "operationId": "onboarding_api_accounting_post_business",
         "parameters": [],
         "requestBody": {
@@ -1007,6 +1007,40 @@
           }
         ],
         "summary": "Post Setup Intent",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/onboarding/billing/withdraw": {
+      "post": {
+        "description": "Step 2's Remove on the card (2026-12-21): takes this company off the payer's card, undoing\n``/billing/authorize`` -- the trials lapse at their end. The card and its account stay.",
+        "operationId": "onboarding_api_billing_post_billing_withdraw",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": true,
+                "default": {},
+                "title": "Payload",
+                "type": "object"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "OnboardingBearerAuth": []
+          }
+        ],
+        "summary": "Post Billing Withdraw",
         "tags": [
           "Billing"
         ]

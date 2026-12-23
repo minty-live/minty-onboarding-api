@@ -26,11 +26,19 @@ from minty_db.models import (
 from core import xero_tokens
 from onboarding.services import state as state_service
 from onboarding.services import steps as step_defs
-from tests.conftest import make_token, requires_postgres
+from tests.conftest import make_token, requires_postgres, typed
 
 # /state reads the entity_setup_summary VIEW (Postgres SQL), so this module runs in the
 # Postgres pass only (MINTY_TEST_PG_URI; CI runs both).
 pytestmark = requires_postgres
+
+
+@pytest.fixture(autouse=True)
+def _typed(request):
+    """These tests start past the business type (the user, 2026-12-21): step 4 is not done without
+    one (test_business_type_first.py)."""
+    if "entity" in request.fixturenames:
+        typed(request.getfixturevalue("entity"))
 
 STATE = "/api/onboarding/state"
 SAVED_STEP = "/api/onboarding/saved-step"
@@ -103,7 +111,7 @@ def test_a_superuser_member_may_open_anyones_setup(client, other_user, entity, m
 def test_a_live_company_is_not_guarded_by_its_creator(client, other_user, entity, modules):
     """The rule is for setup only: once the company is past onboarding any member passes the door."""
     UserEntity.objects.create(user_id=other_user.id, entity_id=entity.id, role="admin", approved=True)
-    Entity.objects.filter(id=entity.id).update(status="connected")
+    Entity.objects.filter(id=entity.id).update(status="connected", business_type="other")
     resp = client.get(STATE, {"entity_id": entity.id}, HTTP_AUTHORIZATION=f"Bearer {make_token(other_user.id)}")
     assert resp.status_code == 200, resp.content
 
@@ -274,6 +282,7 @@ def test_a_finalized_entity_reports_the_terminal_step(client, auth, entity, modu
     happening to justify step 9.
     """
     entity.status = "connected"  # the entity_status word for a finished company (C2)
+    entity.business_type = "other"  # a live company has one (minty-db v0.37)
     entity.save()
     body = state_of(client, auth, entity)
     assert body["current_step"] == step_defs.STEP_ALL_SET
@@ -448,6 +457,7 @@ def test_currency_is_locked_once_xero_is_linked(client, auth, entity, modules, x
 def test_currency_is_unlocked_while_disconnected(client, auth, entity, modules, xero_unverifiable):
     entity.xero_org_id = str(uuid.uuid4())
     entity.status = "disconnected"
+    entity.business_type = "other"
     entity.save()
     assert state_of(client, auth, entity)["entity"]["currency_locked"] is False
 

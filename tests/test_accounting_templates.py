@@ -12,6 +12,8 @@ from minty_db.models import (
     EntityPettycashSettings,
 )
 
+from tests.conftest import typed
+
 BASE = "/api/onboarding/accounting"
 
 
@@ -21,6 +23,7 @@ def post(client, auth, path, payload):
 
 @pytest.fixture
 def minty(client, auth, entity, countries):
+    typed(entity)
     assert post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "minty"}).status_code == 200
     rows = {
         "cash": AccountTemplate.objects.create(business_type="retail", uses_sales_cash=True, code="4000",

@@ -6,6 +6,8 @@ cash-sale account. Answering yes (or "Not sure", sent as yes) turns Cash on agai
 import pytest
 from minty_db.models import EntitySaleSetting, SaleInfo
 
+from tests.conftest import typed
+
 BASE = "/api/onboarding/accounting"
 
 
@@ -33,6 +35,7 @@ def _cash_on(entity):
 
 @pytest.fixture
 def minty(client, auth, entity):
+    typed(entity)
     assert post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "minty"}).status_code == 200
     # A new company is linked to Cash when it is made (entity_create's DEFAULT_SALES_METHODS).
     cash = SaleInfo.objects.filter(value_name="cash_sales").first() or SaleInfo.objects.create(
@@ -52,6 +55,7 @@ def test_banking_all_sales_turns_cash_off_and_yes_turns_it_back_on(client, auth,
 
 @pytest.mark.django_db
 def test_yes_links_cash_when_the_company_has_no_link_yet(client, auth, entity):
+    typed(entity)
     post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "minty"})
     assert _cash_on(entity) is None
     _answer(client, auth, entity, True)

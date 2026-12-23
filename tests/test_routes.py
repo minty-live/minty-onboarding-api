@@ -96,6 +96,7 @@ PROXIED = {
     "GET /billing/accounts",
     "POST /billing/accounts",
     "POST /billing/authorize",
+    "POST /billing/withdraw",
     "POST /xero/disconnect",
     "POST /xero/release",
     # The person -- the sidebar's My Profile sheet. Not Flask onboarding routes: the profile
@@ -228,8 +229,11 @@ def test_the_whole_flask_surface_is_answered():
     36 -> 37 on 2026-11-26: ``POST /opening-balance/skip``, step 5's "Skip for now" (the user).
     37 -> 38 on 2026-12-09: ``GET /dial-codes``, every country's dial code for the phone picker,
     while ``/countries`` lists only the countries Minty is offered in (the user).
+
+    38/17 -> 38/18 on 2026-12-21: ``POST /billing/withdraw``, proxied beside
+    ``/billing/authorize`` - step 2's Remove on the card takes the company off it (the user).
     """
     assert len(PORTED) == 38
-    assert len(PROXIED) == 17
-    assert len(EXPECTED) == 55
+    assert len(PROXIED) == 18
+    assert len(EXPECTED) == 56
     assert set(_operations()) == EXPECTED

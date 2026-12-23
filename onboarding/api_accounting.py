@@ -50,8 +50,9 @@ def post_mode(request, payload: dict = Body(default={})):
 
 @accounting_router.post("/accounting/business")
 def post_business(request, payload: dict = Body(default={})):
-    """4.2 - ``{entity_id, business_type: "fnb" | "retail" | "service" | "general" | null,
-    uses_sales_cash: bool}`` (null business type = "None of these"; "Not sure" sends true)."""
+    """The business type, asked before 4.1 - ``{entity_id, business_type: "fnb" | "retail" |
+    "service" | "general" | "other", uses_sales_cash: bool}`` (required; "other" = "None of these",
+    2026-12-21; "Not sure" sends true)."""
     entity_id = _entity(request, payload)
     return _changed(
         entity_id,

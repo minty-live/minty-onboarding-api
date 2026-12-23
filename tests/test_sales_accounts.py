@@ -12,7 +12,7 @@ import uuid
 import pytest
 from minty_db.models import Entity, EntitySaleSetting, SaleInfo, User, UserEntity
 
-from tests.conftest import make_token
+from tests.conftest import make_token, typed
 
 BASE = "/api/onboarding/accounting"
 SALES = "/api/onboarding/sales-methods"
@@ -35,6 +35,7 @@ def _answers(client, auth, entity):
 
 @pytest.fixture
 def minty(client, auth, entity):
+    typed(entity)
     assert post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "minty"}).status_code == 200
     cash = SaleInfo.objects.filter(value_name="cash_sales").first() or SaleInfo.objects.create(
         sale_name="Cash", value_name="cash_sales", type="other", display_order=0
@@ -122,8 +123,10 @@ def test_a_cashier_cannot_change_the_ticks(client, minty):
 
 
 # ---- each sales account's code (owner, 2026-11-17: "each sales should be tied") ----------------
-# A company keeping its books in Minty: Electronic Payment is linked to 4001, Delivery to 4002 (4004
-# first for a general business), added from the sheet when the set did not add it (it starts unticked).
+# A company keeping its books in Minty: Electronic Payment is linked to 4012 Credit Card Sales,
+# Delivery to 4013 Delivery sales, else 4014 Sales - others (the 14 Dec 2026 chart, 2026-12-21: F&B
+# has 4013, General 4014, retail and service neither), added from the sheet when the set did not add
+# it (a sheet row may start unticked).
 
 
 @pytest.fixture
@@ -131,13 +134,14 @@ def sheet(db, countries):
     from minty_db.models import AccountTemplate
 
     for business, code, name, ticked, role in (
-        ("retail", "4000", "Cash Sales", True, "cash_sale"),
-        ("retail", "4001", "Credit Card Sales", True, None),
-        ("retail", "4002", "Online Sales", False, None),
-        ("general", "4000", "Cash Sales", True, "cash_sale"),
-        ("general", "4001", "Credit Card Sales", True, None),
-        ("general", "4002", "Online Sales", False, None),
-        ("general", "4004", "Delivery Sales", False, None),
+        ("fnb", "4011", "Cash Sales", True, "cash_sale"),
+        ("fnb", "4012", "Credit Card Sales", True, None),
+        ("fnb", "4013", "Delivery sales", False, None),
+        ("retail", "4011", "Cash Sales", True, "cash_sale"),
+        ("retail", "4012", "Credit Card Sales", True, None),
+        ("general", "4011", "Cash Sales", True, "cash_sale"),
+        ("general", "4012", "Credit Card Sales", True, None),
+        ("general", "4014", "Sales - others (e.g. online sales)", False, None),
     ):
         AccountTemplate.objects.create(business_type=business, uses_sales_cash=True, code=code, name=name,
                                        type="sales", ticked_by_default=ticked, pettycash_role=role)
@@ -152,18 +156,18 @@ def _codes(entity):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("business, delivery_code", [("retail", "4002"), ("general", "4004")])
+@pytest.mark.parametrize("business, delivery_code", [("fnb", "4013"), ("general", "4014"), ("retail", None)])
 def test_a_minty_company_links_each_ticked_sales_account_to_its_code(client, auth, minty, sheet, business,
                                                                      delivery_code):
     resp = post(client, auth, "/business", {"entity_id": str(minty.id), "business_type": business,
                                             "uses_sales_cash": True})
     assert resp.status_code == 200, resp.content
     assert _ticks(client, auth, minty, True, True, True).status_code == 200
-    assert _codes(minty) == ("4001", delivery_code)
+    assert _codes(minty) == ("4012", delivery_code)
 
 
 @pytest.mark.django_db
 def test_an_unticked_sales_account_gets_no_code(client, auth, minty, sheet):
     post(client, auth, "/business", {"entity_id": str(minty.id), "business_type": "retail", "uses_sales_cash": True})
     assert _ticks(client, auth, minty, True, True, False).status_code == 200
-    assert _codes(minty) == ("4001", None)
+    assert _codes(minty) == ("4012", None)

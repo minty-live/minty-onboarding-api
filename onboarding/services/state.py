@@ -185,7 +185,10 @@ def derive_current_step(
         return step_defs.STEP_MODULE
     # Step 4 is done when Xero is connected, or (Xero optional, 2026-11-10) when the company keeps
     # its books in Minty and has answered the business questions; its accounts are chosen there.
+    # Either way the business type comes first (the user, 2026-12-21: asked before Xero).
     on_its_own = accounting.minty_on_its_own(entity)
+    if entity.business_type is None:
+        return step_defs.STEP_ACCOUNTING
     if not xero.get("connected") and not (on_its_own and entity.uses_sales_cash is not None):
         return step_defs.STEP_ACCOUNTING
     # Xero is connected. Petty-cash configuration is the next gate when that module is on.

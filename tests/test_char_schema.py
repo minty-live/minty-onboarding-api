@@ -111,6 +111,8 @@ def test_the_wizard_leaves_the_companys_rows_on_the_schema(
     # ---- step 4: accounting (Xero connected; the reconcile cannot verify - left alone) ------
     monkeypatch.setattr(xero_tokens, "connected_tenant_ids", lambda _eid: None)
     Entity.objects.filter(id=entity_id).update(xero_org_id=str(uuid.uuid4()), status="onboarding")
+    assert state_of(client, auth, entity_id)["current_step"] == step_defs.STEP_ACCOUNTING, "type first"
+    Entity.objects.filter(id=entity_id).update(business_type="fnb")
     assert state_of(client, auth, entity_id)["current_step"] == step_defs.STEP_SALES
 
     # ---- step 5: sales methods -------------------------------------------------------------
@@ -190,5 +192,5 @@ def test_the_wizard_leaves_the_companys_rows_on_the_schema(
     assert [(i["email"], i["role"]) for i in pending] == [("new@walk.test", "cashier")]
 
     # ---- a finished company reports the terminal step, whatever else is saved --------------
-    Entity.objects.filter(id=entity_id).update(status="connected")
+    Entity.objects.filter(id=entity_id).update(status="connected", business_type="other")
     assert state_of(client, auth, entity_id)["current_step"] == step_defs.STEP_ALL_SET

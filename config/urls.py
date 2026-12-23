@@ -18,6 +18,7 @@ out explicitly, and api_reference.py argues each of its three endpoints.
 
 from django.http import JsonResponse
 from django.urls import path
+from minty_shared.django.ui_events import note_errors_of
 from ninja import NinjaAPI
 
 from core.auth import OnboardingBearerAuth
@@ -34,6 +35,7 @@ api = NinjaAPI(
 )
 
 register_exception_handlers(api)
+note_errors_of(api)  # api_error rows name the exception (minty_shared.django.ui_events)
 
 from onboarding import internal  # noqa: E402
 from onboarding.api_accounting import accounting_router  # noqa: E402

@@ -78,16 +78,16 @@ def xero(monkeypatch):
 
 @pytest.fixture
 def live(entity):
-    entity.xero_org_id, entity.status = ORG, "connected"
-    entity.save(update_fields=["xero_org_id", "status"])
+    entity.xero_org_id, entity.status, entity.business_type = ORG, "connected", "other"
+    entity.save(update_fields=["xero_org_id", "status", "business_type"])
     return entity
 
 
 @pytest.fixture
 def disconnected(entity):
     """Holding its organisation, Xero off (a disconnect keeps it; matching runs disconnected too)."""
-    entity.xero_org_id, entity.status = ORG, "disconnected"
-    entity.save(update_fields=["xero_org_id", "status"])
+    entity.xero_org_id, entity.status, entity.business_type = ORG, "disconnected", "other"
+    entity.save(update_fields=["xero_org_id", "status", "business_type"])
     return entity
 
 
@@ -832,7 +832,7 @@ def test_no_archive_while_live_on_xero_and_a_linked_one_waits_for_the_matching(c
     Entity.objects.filter(id=disconnected.id).update(xero_matching="new_accounts")
     resp = call(client, user, disconnected, "post", f"/accounts/{rent.id}/archive", {})
     assert (resp.status_code, resp.json()["error"]) == (409, MATCHING_OPEN)
-    Entity.objects.filter(id=disconnected.id).update(xero_matching=None, status="connected")
+    Entity.objects.filter(id=disconnected.id).update(xero_matching=None, status="connected", business_type="other")
     resp = call(client, user, disconnected, "post", f"/accounts/{rent.id}/archive", {})
     assert (resp.status_code, resp.json()["error"]) == (409, ACCOUNTS_IN_XERO)
     assert AccountInfo.objects.get(id=rent.id).record_status == "active"

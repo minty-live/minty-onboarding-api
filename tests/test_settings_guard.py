@@ -2,7 +2,8 @@
 
 Regression test for the 2026-09-14 production incident: the service ran with no
 SECRET_KEY set, fell back to the in-repo placeholder, and 401'd every authenticated call.
-APP_ENV decides: ``development`` is DEBUG, anything else (or unset) is production.
+APP_ENV decides: ``development`` (local) is DEBUG; ``staging`` and ``production`` (or unset) are
+strict; any other value refuses to boot (the user, 2026-12-22).
 """
 
 import importlib
@@ -33,9 +34,17 @@ def test_unset_app_env_means_production(monkeypatch):
         _load_settings(monkeypatch, {})
 
 
-def test_unknown_app_env_means_production(monkeypatch):
+def test_staging_is_strict_and_has_no_debug(monkeypatch):
+    """The user, 2026-12-22: staging = every hosted service that is not production; it needs
+    production's config and shows no debug pages."""
     with pytest.raises(ImproperlyConfigured, match="SECRET_KEY is not set"):
         _load_settings(monkeypatch, {"APP_ENV": "staging"})
+
+
+@pytest.mark.parametrize("raw", ["dev", "prod", "stage"])
+def test_an_unknown_app_env_refuses_to_boot(monkeypatch, raw):
+    with pytest.raises(ValueError, match="APP_ENV"):
+        _load_settings(monkeypatch, {"APP_ENV": raw})
 
 
 def test_placeholder_key_is_tolerated_in_development(monkeypatch):

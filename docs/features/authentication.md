@@ -67,7 +67,8 @@ against the Flask matrix.
 
 ## Configuration
 
-`APP_ENV` (`development` turns on DEBUG; anything else refuses the placeholder `SECRET_KEY`),
+`APP_ENV` (`development`, local only, turns on DEBUG; `staging` (hosted) and `production` refuse the
+placeholder `SECRET_KEY`; any other value refuses to boot - the user, 2026-12-22),
 `SECRET_KEY` (shared), `ACCOUNTS_API_URL` (minty-accounts-api: the proxies, and the token service derived from it:
 `ACCOUNTS_API_URL` + `/api/internal/xero/token`; required outside development, default
 `http://localhost:8000` there), `SUBSCRIPTION_API_URL` (minty-subscription-api;

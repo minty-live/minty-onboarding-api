@@ -81,7 +81,7 @@ def test_a_disconnected_company_keeping_its_organisation_is_not_connected(
     client, auth, xero_company
 ):
     entity, _rows = xero_company
-    Entity.objects.filter(id=entity.id).update(status="disconnected")
+    Entity.objects.filter(id=entity.id).update(status="disconnected", business_type="other")
     assert _setup(client, auth, entity)["connected"] is False
 
 
@@ -153,7 +153,7 @@ def test_an_account_minty_made_or_another_companys_is_refused(client, auth, xero
 @pytest.mark.django_db
 def test_a_company_not_connected_cannot_tick_xero_accounts(client, auth, xero_company):
     entity, rows = xero_company
-    Entity.objects.filter(id=entity.id).update(status="disconnected")
+    Entity.objects.filter(id=entity.id).update(status="disconnected", business_type="other")
     resp = _ticks(client, auth, entity, "sales", [rows["sales"].id])
     assert resp.status_code == 409
     assert resp.json()["error"] == "Connect Xero first, then choose the accounts Minty uses."

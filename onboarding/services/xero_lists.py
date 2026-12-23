@@ -57,7 +57,10 @@ DISCREPANCY_TYPES = ("EXPENSE", "DIRECTCOSTS")
 #: Petty Cash's code list (Flask's ``COA_INCLUDED_TYPES``).
 COA_INCLUDED_TYPES = ("DIRECTCOSTS", "EXPENSE", "OVERHEADS", "PREPAYMENT")
 
+#: ``addition`` is the bank a company cash addition comes from (2026-12-21, the user): may be the
+#: deposit bank, never the petty cash account.
 ACCOUNT_FIELDS = (("pettycash", "pettycash_account_id"), ("deposit", "bank_account_id"),
+                  ("addition", "cash_addition_bank_account_id"),
                   ("director", "director_account_id"), ("cash_sale", "cash_sale_account_id"),
                   ("discrepancy", "discrepancy_account_id"))
 CONTACT_FIELDS = (("director", "director_contact_id"), ("cash_sale", "cash_sale_contact_id"),
@@ -237,6 +240,9 @@ def save_account_codes(user_id, entity_id, expense_codes, mapping) -> tuple[dict
     petty, deposit = (mapping.get("pettycash") or "").strip(), (mapping.get("deposit") or "").strip()
     if petty and deposit and petty == deposit:
         return {"error": "Petty Cash Account and Deposit Bank Account cannot be the same."}, 400
+    addition = (mapping.get("addition") or "").strip()
+    if petty and addition and petty == addition:
+        return {"error": "Petty Cash Account and Cash Addition Bank Account cannot be the same."}, 400
     entity, token = _connection(entity_id)
     if entity is None:
         return NOT_FOUND, 404
@@ -260,6 +266,10 @@ def save_account_codes(user_id, entity_id, expense_codes, mapping) -> tuple[dict
     with transaction.atomic():
         row, _ = EntityPettycashSettings.objects.get_or_create(entity_id=entity_id)
         _apply(row, ACCOUNT_FIELDS, mapping, resolved)
+        if "addition" not in mapping and row.cash_addition_bank_account_id is None:
+            # an older page sends no cash addition bank: cash is added from the deposit bank, as
+            # minty-db's patch set it for every company (2026-12-21)
+            row.cash_addition_bank_account_id = row.bank_account_id
         # No discrepancy-bank field here: it mirrors the petty cash bank, and goes when it does.
         if row.pettycash_account_id:
             row.discrepancy_bank_account_id = row.pettycash_account_id

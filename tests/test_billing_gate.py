@@ -67,7 +67,7 @@ def test_an_invited_member_never_reaches_stripe(client, entity, forwarded, path)
 def test_a_live_companys_non_subscriber_never_reaches_stripe_either(client, entity, forwarded, path):
     from minty_db.models import Entity
 
-    Entity.objects.filter(id=entity.id).update(status="connected")
+    Entity.objects.filter(id=entity.id).update(status="connected", business_type="other")
     person = invitee(entity, role="admin")
     resp = post(client, person.id, path, {"entity_id": str(entity.id)})
     assert (resp.status_code, resp.json()) == (403, {"error": "Only this entity's subscriber can confirm its billing."})
@@ -80,3 +80,13 @@ def test_no_company_or_a_stranger_is_refused_first(client, entity, other_user, f
     assert post(client, other_user.id, path, {}).status_code == 400
     assert post(client, other_user.id, path, {"entity_id": str(entity.id)}).status_code == 403
     assert forwarded == []
+
+
+@pytest.mark.django_db
+def test_removing_the_card_goes_on_with_the_company_named(client, user, entity, forwarded):
+    """Step 2's Remove on the card (2026-12-21) acts on ONE company, so - unlike the card-shelf steps -
+    the company stays in the body: minty-subscription-api checks membership and the subscriber
+    rule itself, as for ``/billing/authorize``."""
+    WITHDRAW = "/api/onboarding/billing/withdraw"
+    assert post(client, user.id, WITHDRAW, {"entity_id": str(entity.id)}).status_code == 200
+    assert forwarded == [(WITHDRAW, {"entity_id": str(entity.id)})]

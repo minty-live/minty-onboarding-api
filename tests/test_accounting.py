@@ -26,7 +26,7 @@ from minty_db.models import (
 )
 
 from onboarding.services import accounting, state
-from tests.conftest import make_token, requires_postgres
+from tests.conftest import make_token, requires_postgres, typed
 
 BASE = "/api/onboarding/accounting"
 
@@ -69,7 +69,8 @@ def templates(db, countries):
 
 @pytest.fixture
 def minty(client, auth, entity):
-    """The company keeps its books in Minty (4.1)."""
+    """The company keeps its books in Minty (4.1), its business type saved first."""
+    typed(entity)
     assert (
         post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "minty"}).status_code
         == 200
@@ -102,6 +103,7 @@ def _add(client, auth, entity, **fields):
 
 @pytest.mark.django_db
 def test_choosing_minty_on_its_own(client, auth, entity):
+    typed(entity)
     resp = post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "minty"})
     assert resp.status_code == 200 and resp.json()["mode"] == "minty"
     entity.refresh_from_db()
@@ -118,6 +120,7 @@ def test_an_unknown_mode_is_refused_with_a_sentence(client, auth, entity):
 @pytest.mark.django_db
 def test_a_connected_company_cannot_switch_to_minty_on_its_own(client, auth, entity):
     Entity.objects.filter(id=entity.id).update(xero_org_id="ORG-1")
+    typed(entity)
     resp = post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "minty"})
     assert resp.status_code == 409 and "Disconnect Xero first" in resp.json()["error"]
 
@@ -224,16 +227,18 @@ def test_answering_adds_the_shared_system_accounts_hidden_and_chosen(
 
 
 @pytest.mark.django_db
-def test_none_of_these_is_an_empty_business_type(client, auth, minty, templates):
-    resp = _answer(client, auth, minty, business=None, cash=True)
+def test_none_of_these_is_stored_as_other(client, auth, minty, templates):
+    """2026-12-21 (minty-db v0.37): "None of these" is 'other', no longer an empty type."""
+    resp = _answer(client, auth, minty, business="other", cash=True)
     assert resp.status_code == 200
     minty.refresh_from_db()
-    assert minty.business_type is None and minty.uses_sales_cash is True
+    assert minty.business_type == "other" and minty.uses_sales_cash is True
     assert AccountInfo.objects.filter(entity_id=minty.id, is_system=True).count() == 3
 
 
 @pytest.mark.django_db
 def test_the_xero_path_answers_without_adding_accounts(client, auth, entity, templates):
+    typed(entity)
     post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "xero"})
     assert _answer(client, auth, entity).status_code == 200
     assert not AccountInfo.objects.filter(entity_id=entity.id).exists()
@@ -259,7 +264,7 @@ def test_auto_fill_offers_the_companys_set(client, auth, minty, templates):
 
 @pytest.mark.django_db
 def test_none_of_these_auto_fill_offers_the_general_set(client, auth, minty, templates):
-    _answer(client, auth, minty, business=None, cash=True)
+    _answer(client, auth, minty, business="other", cash=True)
     resp = client.get(BASE + "/autofill", {"entity_id": str(minty.id), "kind": "sales"}, **auth)
     assert resp.json()["based_on"] == "general"
     assert [o["name"] for o in resp.json()["options"]] == ["Other income"]
@@ -324,6 +329,27 @@ def test_an_auto_fill_row_nothing_uses_is_marked_auto_filled(client, auth, minty
     rows = {r["name"]: r for r in _setup(client, auth, minty)["accounts"]["expense"]}
     assert rows["Cleaning"]["auto_filled"] is True
     assert rows["Sundries"]["auto_filled"] is False
+
+
+@pytest.mark.django_db
+def test_an_account_petty_cash_settings_uses_is_marked_kept(client, auth, minty, templates):
+    """A daily-closing account (Cash Over / Short, Cash Sales...) can't be edited, removed or
+    unticked on 4.3 / 4.4 (the user, 2026-12-22): the screen reads `kept`."""
+    _answer(client, auth, minty)
+    over = _add(client, auth, minty, code="6998", name="Cash over/shortage", type="expense")
+    over = over.json()["account"]
+    _add(client, auth, minty, code="499", name="Sundries", type="expense")
+    sale = _add(client, auth, minty, code="4011", name="Till sales", type="sales").json()["account"]
+    EntityPettycashSettings.objects.filter(entity_id=minty.id).update(
+        discrepancy_account_id=over["id"], cash_sale_account_id=sale["id"]
+    )
+
+    lists = _setup(client, auth, minty)["accounts"]
+    expense = {r["name"]: r for r in lists["expense"]}
+    sales = {r["name"]: r for r in lists["sales"]}
+    assert expense["Cash over/shortage"]["kept"] is True
+    assert expense["Sundries"]["kept"] is False
+    assert sales["Till sales"]["kept"] is True
 
 
 @pytest.mark.django_db
@@ -466,8 +492,9 @@ def test_the_next_free_code_follows_the_type(client, auth, minty):
     _add(client, auth, minty, code="270", name="Other income", type="revenue")
     body = _setup(client, auth, minty)
     assert body["next_code"]["revenue"] == "271"
-    assert body["next_code"]["bank"] == "090"
-    assert body["next_code"]["sales"] == "200"
+    # none of the type yet: after Minty's chart (14 Dec 2026), 2026-12-21
+    assert body["next_code"]["bank"] == "1022"
+    assert body["next_code"]["sales"] == "4023"
 
 
 @pytest.mark.django_db
@@ -555,7 +582,7 @@ def test_the_wizards_edit_keeps_the_petty_cash_tick_as_it_was(client, auth, mint
 
 @pytest.mark.django_db
 def test_while_a_matching_is_open_an_account_from_xero_waits(client, auth, minty):
-    Entity.objects.filter(id=minty.id).update(xero_org_id="ORG-1", status="disconnected",
+    Entity.objects.filter(id=minty.id).update(xero_org_id="ORG-1", status="disconnected", business_type="other",
                                               xero_matching="new_accounts")
     account = AccountInfo.objects.create(entity_id=minty.id, name="Rent", type="EXPENSE", xero_account_id="g-1",
                                          code="469", account_type="expense")
@@ -571,7 +598,7 @@ def test_while_a_matching_is_open_an_account_from_xero_waits(client, auth, minty
 def test_a_company_live_on_xero_adds_changes_and_deletes_no_account_here(client, auth, minty):
     """The user's rule (2026-11-23): while live on Xero, accounts are added and changed in Xero only."""
     own = _add(client, auth, minty, code="405", name="Rent", type="expense").json()["account"]
-    Entity.objects.filter(id=minty.id).update(xero_org_id="ORG-1", status="connected")
+    Entity.objects.filter(id=minty.id).update(xero_org_id="ORG-1", status="connected", business_type="other")
     said = {"error": ("This entity is connected to Xero, so accounts are added and changed in Xero. "
                       "Make the change there, and Minty follows.")}
     body = {"entity_id": str(minty.id), "code": "406", "name": "Fuel", "type": "expense"}
@@ -1007,7 +1034,7 @@ def test_a_cashier_may_look_but_not_add(client, minty):
     UserEntity.objects.create(user_id=cashier.id, entity_id=minty.id, role="cashier", approved=True)
     # Past onboarding (Settings' accounts): while it is still onboarding only its creator gets in at
     # all (owner, 2026-12-08; tests/test_state.py), so the role rule is pinned on a live company.
-    Entity.objects.filter(id=minty.id).update(status="connected")
+    Entity.objects.filter(id=minty.id).update(status="connected", business_type="other")
     headers = {"HTTP_AUTHORIZATION": f"Bearer {make_token(cashier.id)}"}
     assert client.get(BASE, {"entity_id": str(minty.id)}, **headers).status_code == 200
     resp = post(
@@ -1043,6 +1070,7 @@ def test_a_minty_company_moves_past_step_4_once_it_has_answered(minty):
 
 @pytest.mark.django_db
 def test_a_xero_company_still_waits_for_xero(client, auth, entity):
+    typed(entity)
     post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "xero"})
     entity.refresh_from_db()
     entity.uses_sales_cash = True
@@ -1103,7 +1131,7 @@ def test_a_minty_company_finalizes_without_xero(client, auth, minty, enable_modu
         {"step": 4, "message": "Answer the questions about your business."}
     ]
 
-    _answer(client, auth, minty, business=None, cash=True)
+    _answer(client, auth, minty, business="other", cash=True)
     _add(client, auth, minty, code="405", name="Rent", type="expense")
     resp = client.post(
         "/api/onboarding/finalize",

@@ -15,9 +15,19 @@ import requests
 from django.conf import settings
 from minty_db.models import Entity
 
+from tests.conftest import typed
 from tests.test_minty_client import FakeResponse, Recorder
 
 pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture(autouse=True)
+def _typed(request):
+    """These tests start past the business type (the user, 2026-12-21): finalize refuses a company
+    without one (test_business_type_first.py)."""
+    if "entity" in request.fixturenames:
+        typed(request.getfixturevalue("entity"))
+
 
 TRIAL_END = "2026-11-05T00:00:00+00:00"
 

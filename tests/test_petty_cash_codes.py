@@ -8,6 +8,7 @@ reads. A Xero company chose them in X3 (its ticks are Petty Cash's list there), 
 import pytest
 from minty_db.models import AccountModule, Entity, EntityAccountXero
 
+from tests.conftest import typed
 from tests.test_steps_follow_accounting import BASE, _own, post
 
 CODES = "/api/onboarding/petty-cash-codes"
@@ -23,6 +24,7 @@ def _save(client, auth, entity, codes):
 
 @pytest.fixture
 def minty(client, auth, entity):
+    typed(entity)
     assert post(client, auth, BASE + "/mode", {"entity_id": str(entity.id), "mode": "minty"}).status_code == 200
     Entity.objects.filter(id=entity.id).update(business_type="retail", uses_sales_cash=True)
     entity.refresh_from_db()

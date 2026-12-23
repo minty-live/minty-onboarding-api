@@ -8,6 +8,8 @@ Cash Sales account. A Xero company gets none: its accounts come from Xero.
 import pytest
 from minty_db.models import AccountInfo, AccountTemplate, EntityPettycashSettings
 
+from tests.conftest import typed
+
 BASE = "/api/onboarding/accounting"
 
 
@@ -47,6 +49,7 @@ def _sales(entity):
 
 @pytest.fixture
 def minty(client, auth, entity, sheet):
+    typed(entity)
     assert post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "minty"}).status_code == 200
     entity.refresh_from_db()
     return entity
@@ -82,6 +85,7 @@ def test_banking_all_sales_has_no_cash_sales_account(client, auth, minty):
 
 @pytest.mark.django_db
 def test_a_xero_company_gets_no_sales_accounts(client, auth, entity, sheet):
+    typed(entity)
     post(client, auth, "/mode", {"entity_id": str(entity.id), "mode": "xero"})
     entity.refresh_from_db()
     _answer(client, auth, entity, "retail", True)

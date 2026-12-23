@@ -34,6 +34,8 @@ import logging
 from datetime import UTC, datetime
 
 from minty_db.models import Invitation, User
+from minty_shared.django.staff import staff_q
+from minty_shared.staff import hides, is_staff, is_staff_address
 
 from core.exceptions import AccessDeniedError, NotFoundError, OnboardingValidationError
 from core.policy import Permission, can_manage_role_assignment_for_entity, has_permission_by_user_id
@@ -68,8 +70,17 @@ def invite_payload(inv: Invitation) -> dict:
     }
 
 
-def _pending(entity_id: str):
-    return Invitation.objects.filter(entity_id=entity_id, status="pending").order_by("-created_at")
+def _viewer(user_id):
+    return User.objects.filter(id=str(user_id)).only("email", "username", "xero_email").first()
+
+
+def _pending(entity_id: str, user_id):
+    """The entity's pending invitations as ``user_id`` may see them: one to Minty's own team
+    (an address on one of Minty's domains) is invisible to a customer (the owner, 2026-12-21)."""
+    rows = Invitation.objects.filter(entity_id=entity_id, status="pending")
+    if not is_staff(_viewer(user_id)):
+        rows = rows.exclude(staff_q(fields=("email",)))
+    return rows.order_by("-created_at")
 
 
 def list_pending(user_id, entity_id: str) -> dict:
@@ -79,7 +90,7 @@ def list_pending(user_id, entity_id: str) -> dict:
     """
     if not has_permission_by_user_id(user_id, Permission.USER_VIEW_ALL, entity_id):
         raise AccessDeniedError("Access denied")
-    return {"invitations": [invite_payload(inv) for inv in _pending(entity_id)]}
+    return {"invitations": [invite_payload(inv) for inv in _pending(entity_id, user_id)]}
 
 
 def list_pending_best_effort(user_id, entity_id: str) -> list[dict]:
@@ -91,7 +102,7 @@ def list_pending_best_effort(user_id, entity_id: str) -> list[dict]:
     """
     if not has_permission_by_user_id(user_id, Permission.USER_VIEW_ALL, entity_id):
         return []
-    return [invite_payload(inv) for inv in _pending(entity_id)]
+    return [invite_payload(inv) for inv in _pending(entity_id, user_id)]
 
 
 def cancel(user_id, invitation_id: str) -> dict:
@@ -111,7 +122,10 @@ def cancel(user_id, invitation_id: str) -> dict:
         raise OnboardingValidationError("invitation_id is required")
 
     invitation = Invitation.objects.filter(id=invitation_id).first()
-    if invitation is None:
+    # An invitation to Minty's own team does not exist for a customer (the owner, 2026-12-21).
+    if invitation is None or (
+        is_staff_address(invitation.email) and hides(_viewer(user_id), {"email": invitation.email})
+    ):
         raise NotFoundError("Invitation not found.")
 
     # The entity comes from the INVITATION, not from the caller. There is no entity_id in

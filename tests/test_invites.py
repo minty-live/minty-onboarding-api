@@ -364,3 +364,62 @@ def test_a_resend_cooldown_keeps_flasks_429(client, auth, entity, monkeypatch):
         f"{INVITE}/resend", {"invitation_id": "abc"}, content_type="application/json", **auth
     )
     assert resp.status_code == 429 and resp.json()["retry_after"] == 42
+
+
+# ---------------------------------------------------------------------------
+# Minty's own team are invisible to customers (the owner, 2026-12-21)
+# ---------------------------------------------------------------------------
+TEAM_ADDRESS = "jo@DailyMinty.com"
+
+
+def as_team(user):
+    """The caller becomes one of Minty's team (an address on one of Minty's domains)."""
+    user.email = user.username = "wiz@oliveandvinehk.com"
+    user.save(update_fields=["email", "username"])
+
+
+@pytest.mark.django_db
+def test_a_customer_never_sees_an_invitation_to_the_team(client, auth, entity):
+    make_invite(entity, email="a@example.com")
+    make_invite(entity, email=TEAM_ADDRESS)
+    body = client.get(INVITE, {"entity_id": entity.id}, **auth).json()
+    assert [i["email"] for i in body["invitations"]] == ["a@example.com"]
+
+
+@pytest.mark.django_db
+def test_the_team_still_see_every_invitation(client, auth, user, entity):
+    as_team(user)
+    make_invite(entity, email="a@example.com")
+    make_invite(entity, email=TEAM_ADDRESS)
+    body = client.get(INVITE, {"entity_id": entity.id}, **auth).json()
+    assert sorted(i["email"] for i in body["invitations"]) == sorted(
+        ["a@example.com", TEAM_ADDRESS]
+    )
+
+
+@pytest.mark.django_db
+def test_a_customer_cancelling_an_invitation_to_the_team_gets_404(client, auth, entity):
+    inv = make_invite(entity, email=TEAM_ADDRESS)
+    resp = cancel(client, auth, inv.id)
+    assert resp.status_code == 404
+    inv.refresh_from_db()
+    assert inv.status == "pending"
+
+
+@pytest.mark.django_db
+def test_the_team_may_cancel_an_invitation_to_the_team(client, auth, user, entity):
+    as_team(user)
+    inv = make_invite(entity, email=TEAM_ADDRESS)
+    assert cancel(client, auth, inv.id).status_code == 200
+    inv.refresh_from_db()
+    assert inv.status == "revoked"
+
+
+@pytest.mark.django_db
+def test_the_wizard_state_hides_an_invitation_to_the_team_from_a_customer(user, entity):
+    from onboarding.services import invites as invites_service
+
+    make_invite(entity, email="a@example.com")
+    make_invite(entity, email=TEAM_ADDRESS)
+    listed = invites_service.list_pending_best_effort(user.id, entity.id)
+    assert [i["email"] for i in listed] == ["a@example.com"]
